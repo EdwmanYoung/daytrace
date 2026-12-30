@@ -1,6 +1,6 @@
 {
   "name": "daytrace-desktop",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "private": true,
   "description": "本地优先的桌面活动记录与自动番茄钟",
   "type": "module",
