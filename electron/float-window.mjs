@@ -1,20 +1,12 @@
-export const FLOAT_SHADOW_INSET = 12;
+const LEGACY_SHADOW_INSET = 12;
 
 export function floatContentSize(collapsed = false) {
   return collapsed ? { width: 216, height: 48 } : { width: 320, height: 112 };
 }
 
-export function floatOuterSize(collapsed = false) {
-  const size = floatContentSize(collapsed);
-  return {
-    width: size.width + FLOAT_SHADOW_INSET * 2,
-    height: size.height + FLOAT_SHADOW_INSET * 2,
-  };
-}
-
 export function defaultFloatBounds(workArea, collapsed = false) {
-  const size = floatOuterSize(collapsed);
-  const offset = Math.max(0, 24 - FLOAT_SHADOW_INSET);
+  const size = floatContentSize(collapsed);
+  const offset = 24;
   return {
     x: Math.round(workArea.x + workArea.width - size.width - offset),
     y: Math.round(workArea.y + workArea.height - size.height - offset),
@@ -41,15 +33,19 @@ export function restoreFloatBounds(saved, displays, collapsed = false) {
   const bounds = saved?.bounds;
   if (!bounds || !['x', 'y', 'width', 'height'].every((key) => Number.isFinite(bounds[key]))) return fallback;
 
-  const size = floatOuterSize(collapsed);
-  const restored = { x: Math.round(bounds.x), y: Math.round(bounds.y), ...size };
+  const size = floatContentSize(collapsed);
+  // Older bounds included transparent padding around the visible timer.
+  const legacyOffset = [floatContentSize(false), floatContentSize(true)].some((content) =>
+    bounds.width === content.width + LEGACY_SHADOW_INSET * 2 && bounds.height === content.height + LEGACY_SHADOW_INSET * 2,
+  ) ? LEGACY_SHADOW_INSET : 0;
+  const restored = { x: Math.round(bounds.x + legacyOffset), y: Math.round(bounds.y + legacyOffset), ...size };
   const preferred = displays.find((display) => display.id === saved.displayId);
   const candidates = preferred ? [preferred, ...displays.filter((display) => display.id !== preferred.id)] : displays;
   const display = candidates.find((item) => intersectionArea(restored, item.workArea) >= 64 * 40);
   return display ? clampToArea(restored, display.workArea) : fallback;
 }
 
-export function snapFloatBounds(bounds, workArea, distance = 24, margin = Math.max(0, 16 - FLOAT_SHADOW_INSET)) {
+export function snapFloatBounds(bounds, workArea, distance = 24, margin = 16) {
   const next = { ...bounds };
   const left = workArea.x + margin;
   const right = workArea.x + workArea.width - bounds.width - margin;

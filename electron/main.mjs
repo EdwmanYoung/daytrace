@@ -10,7 +10,7 @@ import { createInitialTimer } from '../shared/defaults.js';
 import { createLocalAnalysisReport, createVirtualAnalysisData, getDueReportKind, getReportScheduleKey } from '../shared/analysis.js';
 import { fetchLlmModels, requestLlmAnalysis } from './llm.mjs';
 import { presentActivity, presentDayLog } from './activity-presentation.mjs';
-import { defaultFloatBounds, floatOuterSize, restoreFloatBounds, snapFloatBounds } from './float-window.mjs';
+import { defaultFloatBounds, floatContentSize, restoreFloatBounds, snapFloatBounds } from './float-window.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const gotLock = app.requestSingleInstanceLock();
@@ -361,7 +361,7 @@ function syncFloatWindow() {
   floatWindow.setAlwaysOnTop(store.settings.floatAlwaysOnTop, 'floating');
   floatWindow.setMovable(!store.settings.floatLocked);
   const collapsed = store.settings.floatCollapsed;
-  const size = floatOuterSize(collapsed);
+  const size = floatContentSize(collapsed);
   const bounds = floatWindow.getBounds();
   if (bounds.width === size.width && bounds.height === size.height) return;
   const display = screen.getDisplayMatching(bounds);
@@ -503,6 +503,7 @@ async function createFloatWindow() {
     alwaysOnTop: store.settings.floatAlwaysOnTop,
     skipTaskbar: true,
     backgroundColor: '#00000000',
+    backgroundMaterial: 'acrylic',
     webPreferences: webPreferences(),
   });
   floatWindow.setAlwaysOnTop(store.settings.floatAlwaysOnTop, 'floating');

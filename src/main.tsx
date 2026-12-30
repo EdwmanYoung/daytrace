@@ -6,6 +6,7 @@ import ForcedBreak from './ForcedBreak';
 import './styles.css';
 
 const windowType = new URLSearchParams(window.location.search).get('window');
+if (windowType === 'float') document.documentElement.classList.add('float-window');
 const Root = windowType === 'float' ? FloatingTimer : windowType === 'break' ? ForcedBreak : App;
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
