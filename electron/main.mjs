@@ -535,7 +535,7 @@ async function createFloatWindow(showRequested) {
     alwaysOnTop: store.settings.floatAlwaysOnTop,
     skipTaskbar: true,
     backgroundColor: '#00000000',
-    backgroundMaterial: 'acrylic',
+    backgroundMaterial: 'none',
     webPreferences: webPreferences(),
   });
   const window = floatWindow;
