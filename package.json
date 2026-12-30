@@ -1,6 +1,6 @@
 {
   "name": "daytrace-desktop",
-  "version": "0.0.3",
+  "version": "0.0.4",
   "private": true,
   "description": "本地优先的 Windows 活动记录与自动番茄钟",
   "type": "module",
