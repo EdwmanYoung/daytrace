@@ -18,8 +18,12 @@ if (process.platform === 'win32') {
   ], { windowsHide: true, stdio: 'inherit' });
 } else if (process.platform === 'darwin') {
   const electronDir = path.join(__dirname, '../electron');
+  const targetArch = process.env.DAYTRACE_TARGET_ARCH;
+  const targets = { arm64: 'arm64-apple-macosx11.0', x64: 'x86_64-apple-macosx11.0' };
+  if (targetArch && !targets[targetArch]) throw new Error(`Unsupported macOS target architecture: ${targetArch}`);
   execFileSync('swiftc', [
     '-Onone',
+    ...(targetArch ? ['-target', targets[targetArch]] : []),
     '-o', path.join(electronDir, 'macos-activity'),
     path.join(electronDir, 'macos-activity.swift'),
   ], { stdio: 'inherit' });

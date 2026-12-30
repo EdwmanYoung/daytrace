@@ -20,11 +20,12 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-latest
+            runner: macos-15-intel
           - arch: x64
             runner: macos-15-intel
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      DAYTRACE_TARGET_ARCH: ${{ matrix.arch }}
     steps:
       - name: Check out main
         uses: actions/checkout@v4
@@ -50,6 +51,12 @@ jobs:
           swiftc --version
           node scripts/build-foreground-collector.cjs
           test -x electron/macos-activity
+          lipo -info electron/macos-activity
+          if [ "$DAYTRACE_TARGET_ARCH" = "arm64" ]; then
+            lipo -info electron/macos-activity | grep -q "arm64"
+          else
+            lipo -info electron/macos-activity | grep -q "x86_64"
+          fi
 
       - name: Build unsigned ${{ matrix.arch }} DMG and ZIP
         run: npm run dist:mac -- --${{ matrix.arch }} --publish never
