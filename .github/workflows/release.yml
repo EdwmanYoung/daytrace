@@ -1,0 +1,84 @@
+name: Build and release Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "发布版本号，例如 0.0.2（不要输入 v 前缀）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Validate release version
+        shell: pwsh
+        run: |
+          if (${env:VERSION} -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') {
+            throw "版本号必须符合 SemVer，例如 0.0.2"
+          }
+          $existingTag = git ls-remote --tags origin "refs/tags/v${env:VERSION}"
+          if ($existingTag) {
+            throw "标签 v${env:VERSION} 已存在，请使用新版本号"
+          }
+
+      - name: Update application version
+        run: npm version "${env:VERSION}" --no-git-tag-version
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build Windows installer
+        run: npm run dist
+
+      - name: Package portable ZIP
+        shell: pwsh
+        run: |
+          $zip = "release-win/Daytrace-Portable-${env:VERSION}.zip"
+          Compress-Archive -Path "release-win/win-unpacked/*" -DestinationPath $zip -CompressionLevel Optimal -Force
+
+      - name: Commit version and create tag
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "chore(release): v${env:VERSION}"
+          git tag -a "v${env:VERSION}" -m "Daytrace ${env:VERSION}"
+          git push origin HEAD:main
+          git push origin "v${env:VERSION}"
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $setup = "release-win/Daytrace-Setup-${env:VERSION}.exe"
+          $portable = "release-win/Daytrace-Portable-${env:VERSION}.zip"
+          $notes = "Windows x64 安装包与便携版。`n`n- Daytrace-Setup-${env:VERSION}.exe：安装程序`n- Daytrace-Portable-${env:VERSION}.zip：免安装便携版"
+          gh release create "v${env:VERSION}" $setup $portable --title "Daytrace ${env:VERSION}" --notes $notes
