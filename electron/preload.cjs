@@ -1,7 +1,14 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
+function subscribe(channel, callback) {
+  const listener = (_event, value) => callback(value);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
+
 contextBridge.exposeInMainWorld('daytrace', {
   getSnapshot: () => ipcRenderer.invoke('snapshot:get'),
+  getTimerSnapshot: () => ipcRenderer.invoke('timer:get'),
   getLog: (date) => ipcRenderer.invoke('log:get', date),
   updateSettings: (patch) => ipcRenderer.invoke('settings:update', patch),
   setTracking: (enabled) => ipcRenderer.invoke('tracking:set', enabled),
@@ -12,9 +19,6 @@ contextBridge.exposeInMainWorld('daytrace', {
   getLlmModels: (config) => ipcRenderer.invoke('llm:models', config),
   generateAnalysis: (kind) => ipcRenderer.invoke('analysis:generate', kind),
   windowControl: (action) => ipcRenderer.invoke('window:control', action),
-  onSnapshot: (callback) => {
-    const listener = (_event, snapshot) => callback(snapshot);
-    ipcRenderer.on('snapshot:update', listener);
-    return () => ipcRenderer.removeListener('snapshot:update', listener);
-  },
+  onSnapshot: (callback) => subscribe('snapshot:update', callback),
+  onTimerSnapshot: (callback) => subscribe('timer:update', callback),
 });

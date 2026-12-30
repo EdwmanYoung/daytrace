@@ -2,18 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Eye, Leaf, MoveUpRight } from 'lucide-react';
 import { api } from './lib/api';
 import { formatDuration } from '../shared/focus.js';
-import type { AppSnapshot } from '../shared/types';
+import type { TimerSnapshot } from '../shared/types';
 
 const HOLD_SECONDS = 3;
 
 export default function ForcedBreak() {
-  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<TimerSnapshot | null>(null);
   const [holding, setHolding] = useState(false);
   const holdTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    void api.getSnapshot().then(setSnapshot);
-    return api.onSnapshot(setSnapshot);
+    void api.getTimerSnapshot().then(setSnapshot);
+    return api.onTimerSnapshot(setSnapshot);
   }, []);
   useEffect(() => () => { if (holdTimer.current) window.clearTimeout(holdTimer.current); }, []);
 
@@ -27,7 +27,7 @@ export default function ForcedBreak() {
     setHolding(true);
     holdTimer.current = window.setTimeout(() => {
       cancelHold();
-      void api.timerAction('skip').then(setSnapshot);
+      void api.timerAction('skip');
     }, HOLD_SECONDS * 1000);
   };
 

@@ -422,21 +422,21 @@ html.float-window,html.float-window body { min-width: 0; min-height: 0; overflow
 
 /* 休息页延续冷白仪器面板，计时数字沿用像素设备语言 */
 body:has(.break-screen) { min-width: 0; background: #eef1f5; }
-.break-screen { position: relative; display: flex; flex-direction: column; width: 100vw; height: 100vh; padding: 34px 46px 30px; color: var(--ink); background-color: rgba(247,248,250,.96); background-image: linear-gradient(rgba(24,27,32,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(24,27,32,.035) 1px, transparent 1px); background-size: 20px 20px; overflow: hidden; }
+.break-screen { position: relative; display: flex; flex-direction: column; width: 100vw; min-height: 100vh; padding: clamp(16px, 4vh, 34px) 46px; color: var(--ink); background-color: rgba(247,248,250,.96); background-image: linear-gradient(rgba(24,27,32,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(24,27,32,.035) 1px, transparent 1px); background-size: 20px 20px; overflow: hidden; }
 .break-header { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding-bottom: 22px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 8px; letter-spacing: 2px; }
 .break-brand { display: flex; align-items: center; gap: 9px; color: var(--blue); }
 .break-brand strong { color: var(--ink); font-size: 15px; font-weight: 600; letter-spacing: 3px; }
 .break-brand span { color: var(--muted); font-size: 7px; letter-spacing: 1.6px; }
 .break-content { position: relative; z-index: 2; width: min(900px, 76vw); margin: auto 0; padding-left: 6vw; }
 .break-index { color: var(--blue); font-size: 9px; letter-spacing: 2px; }
-.break-content h1 { margin: 22px 0 20px; color: var(--ink); font-size: clamp(60px, 7.8vw, 122px); line-height: 1.1; letter-spacing: -5px; font-weight: 540; }
+.break-content h1 { margin: 22px 0 20px; color: var(--ink); font-size: clamp(42px, min(7.8vw, 9vh), 122px); line-height: 1.1; letter-spacing: -2px; font-weight: 540; }
 .break-content > p { margin: 0; color: var(--text); font-size: 13px; line-height: 1.8; }
-.break-countdown { width: min(460px, 70vw); margin-top: 40px; }
+.break-countdown { width: min(460px, 70vw); margin-top: clamp(14px, 5vh, 40px); }
 .break-countdown > span { color: var(--muted); font-size: 9px; letter-spacing: 1px; }
 .break-countdown > strong { display: block; margin: 10px 0 17px; color: var(--ink); font-family: "Daytrace Pixel", monospace; font-size: clamp(42px, 5vw, 68px); line-height: 1; font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 1px; }
 .break-countdown > div { height: 1px; background: var(--border); }
 .break-countdown i { display: block; height: 2px; background: var(--blue); transform: translateY(-1px); transition: width 500ms linear; }
-.break-suggestions { display: flex; gap: 26px; margin-top: 30px; }
+.break-suggestions { display: flex; gap: 26px; margin: clamp(14px, 4vh, 30px) 0 16px; }
 .break-suggestions span { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 10px; }
 .break-suggestions svg { color: var(--blue); }
 .break-geometry { position: absolute; width: min(55vw, 780px); aspect-ratio: 1; right: -12vw; top: 48%; transform: translateY(-50%); }

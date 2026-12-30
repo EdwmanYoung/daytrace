@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS = {
   launchOnStartup: false,
   showNotifications: true,
   showFloatingTimer: true,
-  floatAlwaysOnTop: true,
+  floatAlwaysOnTop: false,
   floatLocked: false,
   floatCollapsed: false,
   forceBreak: true,

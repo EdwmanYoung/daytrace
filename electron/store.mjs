@@ -2,13 +2,14 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_SETTINGS, createEmptyDay, createInitialTimer } from '../shared/defaults.js';
 import { localDateKey } from '../shared/focus.js';
-import { presentActivityTitle } from './activity-presentation.mjs';
+import { presentDayLog } from './activity-presentation.mjs';
 
 let writeCounter = 0;
+const settingsVersion = 1;
 
 async function readJson(file, fallback) {
   try {
-    return JSON.parse(await fs.readFile(file, 'utf8'));
+    return JSON.parse((await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
   } catch {
     return fallback;
   }
@@ -22,7 +23,7 @@ async function atomicWrite(file, content) {
 }
 
 function escapeMarkdown(value) {
-  return String(value).replaceAll('|', '\\|').replaceAll('\n', ' ').trim();
+  return String(value).replaceAll('|', '\\|').replace(/[\r\n]+/g, ' ').trim();
 }
 
 function durationText(seconds) {
@@ -52,7 +53,7 @@ function toMarkdown(day) {
   for (const item of day.segments) {
     const start = new Date(item.start).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
     const end = new Date(item.end).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
-    lines.push(`| ${start} | ${end} | ${escapeMarkdown(item.appName)} | ${escapeMarkdown(presentActivityTitle(item))} | ${item.category} | ${durationText(item.duration)} |`);
+    lines.push(`| ${start} | ${end} | ${escapeMarkdown(item.appName)} | ${escapeMarkdown(item.title)} | ${item.category} | ${durationText(item.duration)} |`);
   }
   lines.push('', '## 番茄钟记录', '');
   if (!day.pomodoros.length) lines.push('今天还没有完成番茄钟。');
@@ -80,12 +81,18 @@ export class LocalStore {
     this.reports = [];
     this.scheduleState = { lastRuns: {} };
     this.floatWindowState = null;
+    this.dayWrites = Promise.resolve();
   }
 
   async init() {
     await fs.mkdir(this.logsDir, { recursive: true });
     await fs.mkdir(this.reportsDir, { recursive: true });
-    this.settings = { ...DEFAULT_SETTINGS, ...(await readJson(this.settingsFile, {})) };
+    const { settingsVersion: savedVersion, ...savedSettings } = (await readJson(this.settingsFile, {})) ?? {};
+    this.settings = { ...DEFAULT_SETTINGS, ...savedSettings };
+    if (savedVersion == null && this.settings.floatAlwaysOnTop) {
+      this.settings.floatAlwaysOnTop = false;
+      await this.saveSettings();
+    }
     const savedTimer = await readJson(this.timerFile, null);
     this.timer = savedTimer ? { ...createInitialTimer(this.settings), ...savedTimer, status: savedTimer.status === 'running' ? 'paused' : savedTimer.status } : createInitialTimer(this.settings);
     this.today = await this.loadDay(localDateKey());
@@ -126,7 +133,7 @@ export class LocalStore {
   }
 
   async saveSettings() {
-    await atomicWrite(this.settingsFile, JSON.stringify(this.settings, null, 2));
+    await atomicWrite(this.settingsFile, JSON.stringify({ ...this.settings, settingsVersion }, null, 2));
   }
 
   async saveTimer() {
@@ -139,10 +146,18 @@ export class LocalStore {
   }
 
   async saveDay(withMarkdown = false) {
-    this.today.generatedAt = new Date().toISOString();
-    this.logSummaries.set(this.today.date, this.summarize(this.today));
-    await atomicWrite(path.join(this.logsDir, `${this.today.date}.json`), JSON.stringify(this.today, null, 2));
-    if (withMarkdown) await atomicWrite(path.join(this.logsDir, `${this.today.date}.md`), toMarkdown(this.today));
+    const day = this.today;
+    day.generatedAt = new Date().toISOString();
+    this.logSummaries.set(day.date, this.summarize(day));
+    const basePath = path.join(this.logsDir, day.date);
+    const json = JSON.stringify(day, null, 2);
+    const markdown = withMarkdown ? '\uFEFF' + toMarkdown(presentDayLog(day)) : null;
+    const write = this.dayWrites.then(async () => {
+      await atomicWrite(`${basePath}.json`, json);
+      if (markdown) await atomicWrite(`${basePath}.md`, markdown);
+    });
+    this.dayWrites = write.catch(() => {});
+    await write;
   }
 
   async refreshReports() {
@@ -168,7 +183,7 @@ export class LocalStore {
       '',
     ].join('\n');
     await atomicWrite(path.join(this.reportsDir, `${report.id}.json`), JSON.stringify(report, null, 2));
-    await atomicWrite(path.join(this.reportsDir, `${report.id}.md`), markdown);
+    await atomicWrite(path.join(this.reportsDir, `${report.id}.md`), '\uFEFF' + markdown);
     this.reports = [report, ...this.reports.filter((item) => item.id !== report.id)]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 40);
   }

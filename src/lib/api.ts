@@ -1,5 +1,5 @@
 import { tickTimer } from '../../shared/focus.js';
-import type { AnalysisKind, AppSnapshot, DayLog, DaytraceApi, Settings } from '../../shared/types';
+import type { AnalysisKind, AppSnapshot, DayLog, DaytraceApi, Settings, TimerSnapshot } from '../../shared/types';
 import { createLocalAnalysisReport, createVirtualAnalysisData } from '../../shared/analysis.js';
 import { createDemoDay, createDemoSnapshot } from './demo';
 
@@ -32,6 +32,14 @@ class BrowserApi implements DaytraceApi {
 
   async getSnapshot() {
     return structuredClone(this.state);
+  }
+
+  async getTimerSnapshot(): Promise<TimerSnapshot> {
+    return { timer: { ...this.state.timer }, settings: { ...this.state.settings } };
+  }
+
+  onTimerSnapshot(callback: (snapshot: TimerSnapshot) => void) {
+    return this.onSnapshot(({ timer, settings }) => callback({ timer, settings }));
   }
 
   async getLog(date: string): Promise<DayLog> {
@@ -70,7 +78,6 @@ class BrowserApi implements DaytraceApi {
       timer.startedAt = null;
     }
     this.emit();
-    return this.getSnapshot();
   }
 
   async openDataFolder() {

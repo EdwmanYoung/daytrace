@@ -3,7 +3,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { LocalStore } from './store.mjs';
-import { getForegroundActivity } from './windows-activity.mjs';
+import { ForegroundCollector } from './windows-activity.mjs';
+import { ACTIVITY_INTERVAL_MS, recordActivitySample } from './activity-segments.mjs';
 import { classifyActivity, FocusAutoStartGate, localDateKey, tickTimer } from '../shared/focus.js';
 import { shouldShowFloatingTimer, shouldShowForcedBreak } from '../shared/window-state.js';
 import { createInitialTimer } from '../shared/defaults.js';
@@ -13,6 +14,7 @@ import { presentActivity, presentDayLog } from './activity-presentation.mjs';
 import { defaultFloatBounds, floatContentSize, restoreFloatBounds, snapFloatBounds } from './float-window.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const backgroundLaunch = '--background';
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 
@@ -29,27 +31,39 @@ let floatBoundsApplying = false;
 let floatDragging = false;
 let quitting = false;
 const focusGate = new FocusAutoStartGate();
+const foregroundCollector = new ForegroundCollector();
 let polling = false;
 let reportGenerating = false;
 let lastMarkdownSave = 0;
+let lastActivitySave = 0;
+let trackingGeneration = 0;
+let trayMenuState = '';
 
 const friendlyNames = {
-  code: 'Visual Studio Code', cursor: 'Cursor', electron: '迹刻 Daytrace', '迹刻 daytrace': '迹刻 Daytrace', msedge: 'Microsoft Edge', chrome: 'Google Chrome',
+  code: 'Visual Studio Code', cursor: 'Cursor', daytrace: '迹刻 Daytrace', '迹刻 daytrace': '迹刻 Daytrace', msedge: 'Microsoft Edge', chrome: 'Google Chrome',
   winword: 'Microsoft Word', excel: 'Microsoft Excel', powerpnt: 'PowerPoint', obsidian: 'Obsidian',
   notion: 'Notion', wechat: '微信', weixin: '微信', dingtalk: '钉钉', feishu: '飞书', explorer: '文件资源管理器',
 };
 
 function friendlyAppName(processName) {
   const key = processName.toLowerCase().replace(/\.exe$/, '');
-  return friendlyNames[key] || processName.replace(/\.exe$/i, '') || '未知应用';
+  return (Object.hasOwn(friendlyNames, key) && friendlyNames[key]) || processName.replace(/\.exe$/i, '') || '未知应用';
 }
 
-function notify(title, body) {
+function updateLoginItem() {
+  if (app.isPackaged && process.platform === 'win32') {
+    app.setLoginItemSettings({ openAtLogin: store.settings.launchOnStartup, args: [backgroundLaunch] });
+  }
+}
+
+function notify(title, body, onClick) {
   if (!store?.settings.showNotifications || !Notification.isSupported()) return;
-  new Notification({ title, body, silent: false }).show();
+  const notification = new Notification({ title, body, silent: false });
+  if (onClick) notification.on('click', onClick);
+  notification.show();
 }
 
-async function snapshot() {
+function snapshot() {
   return {
     settings: store.settings,
     today: presentDayLog(store.today),
@@ -60,6 +74,11 @@ async function snapshot() {
     dataPath: store.root,
     isDesktop: true,
   };
+}
+
+function timerSnapshot() {
+  const { floatCollapsed, floatAlwaysOnTop } = store.settings;
+  return { timer: store.timer, settings: { floatCollapsed, floatAlwaysOnTop } };
 }
 
 function webPreferences() {
@@ -73,36 +92,45 @@ function webPreferences() {
 
 async function loadRenderer(window, route = '') {
   const search = route ? `?window=${route}` : '';
-  window.webContents.once('did-finish-load', async () => {
-    if (!window.isDestroyed()) window.webContents.send('snapshot:update', await snapshot());
-  });
   if (process.env.VITE_DEV_SERVER_URL) await window.loadURL(`${process.env.VITE_DEV_SERVER_URL}/${search}`);
   else await window.loadFile(path.join(__dirname, '../dist/index.html'), { search });
 }
 
-function syncWindows() {
-  if (!store) return;
+function syncWindows(showFloat = false) {
+  if (!store || quitting) return;
   if (shouldShowFloatingTimer(store.settings, store.timer, floatDismissed)) {
-    if (!floatWindow || floatWindow.isDestroyed()) void createFloatWindow();
-    else if (!floatWindow.isVisible()) floatWindow.showInactive();
+    if (!floatWindow && (showFloat || mainWindow?.isFocused())) {
+      void createFloatWindow(showFloat).catch((error) => console.error('Floating timer failed to load:', error));
+    }
   } else if (floatWindow && !floatWindow.isDestroyed()) {
-    floatWindow.hide();
+    if (floatSaveTimer || floatDragging) void persistFloatBounds();
+    floatWindow.destroy();
   }
 
-  if (shouldShowForcedBreak(store.settings, store.timer)) {
-    if (!breakWindow || breakWindow.isDestroyed()) void createBreakWindow();
-    else if (!breakWindow.isVisible()) breakWindow.show();
-  } else if (breakWindow && !breakWindow.isDestroyed()) {
-    breakWindow.hide();
+  if (breakWindow && !shouldShowForcedBreak(store.settings, store.timer)) {
+    breakWindow.destroy();
   }
 }
 
-async function broadcast() {
-  const data = await snapshot();
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed() && !window.webContents.isLoading()) window.webContents.send('snapshot:update', data);
+function canUpdate(window) {
+  return window && !window.isDestroyed() && window.isVisible() && !window.isMinimized() && !window.webContents.isLoading();
+}
+
+function sendMainSnapshot() {
+  if (canUpdate(mainWindow)) mainWindow.webContents.send('snapshot:update', snapshot());
+}
+
+function broadcastTimer() {
+  const data = timerSnapshot();
+  for (const window of [mainWindow, floatWindow, breakWindow]) {
+    if (canUpdate(window)) window.webContents.send('timer:update', data);
   }
+}
+
+function broadcast() {
   syncWindows();
+  sendMainSnapshot();
+  broadcastTimer();
   updateTrayMenu();
 }
 
@@ -136,7 +164,9 @@ async function finishPhase(phase) {
     store.timer.completedCycles = nextCycles;
     const nextPhase = nextCycles % store.settings.cyclesBeforeLongBreak === 0 ? 'longBreak' : 'shortBreak';
     startPhase(nextPhase, store.timer.autoStarted);
-    notify('专注完成，做得很好', nextPhase === 'longBreak' ? `休息 ${store.settings.longBreakMinutes} 分钟，起身活动一下吧。` : `休息 ${store.settings.shortBreakMinutes} 分钟，喝口水再看看远处。`);
+    notify('专注完成，做得很好',
+      nextPhase === 'longBreak' ? `休息 ${store.settings.longBreakMinutes} 分钟，起身活动一下吧。` : `休息 ${store.settings.shortBreakMinutes} 分钟，喝口水再看看远处。`,
+      shouldShowForcedBreak(store.settings, store.timer) ? showBreakReminder : undefined);
     await store.saveDay(true);
   } else {
     store.timer = { ...createInitialTimer(store.settings), completedCycles };
@@ -145,9 +175,18 @@ async function finishPhase(phase) {
   await store.saveTimer();
 }
 
+function resetActivity() {
+  trackingGeneration++;
+  foregroundCollector.stop();
+  currentSegment = null;
+  currentActivity = null;
+  focusGate.reset();
+}
+
 async function recordActivity() {
-  if (polling || !store.settings.trackingEnabled) return;
+  if (polling || quitting || !store.settings.trackingEnabled) return;
   polling = true;
+  const generation = trackingGeneration;
   try {
     const now = new Date();
     const date = localDateKey(now);
@@ -156,11 +195,19 @@ async function recordActivity() {
       currentSegment = null;
     }
 
-    const idleSeconds = powerMonitor.getSystemIdleTime();
-    const foreground = idleSeconds >= 60
-      ? { processName: 'Idle', title: '离开电脑', appName: '空闲' }
-      : await getForegroundActivity();
-    if (!foreground) return;
+    if (generation !== trackingGeneration) return;
+    const idle = powerMonitor.getSystemIdleTime() >= 60;
+    if (idle) foregroundCollector.stop();
+    const sample = idle ? { processName: 'Idle', title: '离开电脑' } : await foregroundCollector.sample();
+    if (generation !== trackingGeneration) return;
+    if (!sample) {
+      if (currentActivity) {
+        resetActivity();
+        sendMainSnapshot();
+      }
+      return;
+    }
+    const foreground = sample.processId === process.pid ? { ...sample, processName: 'Daytrace' } : sample;
 
     const classification = classifyActivity(foreground.processName, foreground.title, store.settings);
     const activity = {
@@ -180,40 +227,25 @@ async function recordActivity() {
     activity.focusSince = focusGate.focusSince;
     currentActivity = activity;
 
-    const sameSegment = currentSegment
-      && currentSegment.processName === activity.processName
-      && currentSegment.title === activity.title
-      && currentSegment.category === activity.category;
-    if (sameSegment) {
-      currentSegment.end = now.toISOString();
-      currentSegment.duration = Math.max(0, Math.floor((now.getTime() - new Date(currentSegment.start).getTime()) / 1000));
-    } else {
-      currentSegment = {
-        id: randomUUID(),
-        appName: activity.appName,
-        processName: activity.processName,
-        title: activity.title,
-        start: now.toISOString(),
-        end: now.toISOString(),
-        duration: 0,
-        category: activity.category,
-        isFocus: activity.isFocus,
-      };
-      store.today.segments.push(currentSegment);
-    }
-    store.today.totalActiveSeconds = store.today.segments.filter((item) => item.category !== 'idle').reduce((sum, item) => sum + item.duration, 0);
-    store.today.totalFocusSeconds = store.today.segments.filter((item) => item.isFocus).reduce((sum, item) => sum + item.duration, 0);
+    currentSegment = recordActivitySample(store.today, currentSegment, activity, now);
 
     if (shouldAutoStart) {
       startPhase('focus', true);
-      notify('已自动开启番茄钟', `检测到持续 ${store.settings.focusThresholdMinutes} 分钟的学习状态，开始 ${store.settings.focusMinutes} 分钟专注。${store.settings.forceBreak ? '结束后将显示强制休息提醒。' : ''}`);
+      notify('已自动开启番茄钟', `检测到持续 ${store.settings.focusThresholdMinutes} 分钟的学习状态，开始 ${store.settings.focusMinutes} 分钟专注。`);
       await store.saveTimer();
+      broadcast();
+    } else {
+      sendMainSnapshot();
     }
 
-    const saveMarkdown = now.getTime() - lastMarkdownSave > 60_000;
-    await store.saveDay(saveMarkdown);
-    if (saveMarkdown) lastMarkdownSave = now.getTime();
-    await broadcast();
+    if (now.getTime() - lastActivitySave >= 15_000) {
+      const saveMarkdown = now.getTime() - lastMarkdownSave >= 60_000;
+      await store.saveDay(saveMarkdown);
+      lastActivitySave = now.getTime();
+      if (saveMarkdown) lastMarkdownSave = now.getTime();
+    }
+  } catch (error) {
+    console.error('Activity recording failed:', error);
   } finally {
     polling = false;
   }
@@ -245,7 +277,7 @@ async function generateAnalysis(kind, scheduled = false, scheduleKey = null) {
     }
     await store.saveReport(report);
     if (scheduled && scheduleKey) await store.markScheduledReport(kind, scheduleKey);
-    await broadcast();
+    broadcast();
     if (scheduled) notify(kind === 'daily' ? '昨日活动分析已生成' : '每周活动分析已生成', `${report.dataMode === 'virtual' ? '基于虚拟数据 · ' : ''}${report.source === 'llm' ? report.model : '本地规则分析'}`);
     return report;
   } finally {
@@ -290,28 +322,26 @@ function sanitizeSettings(patch) {
 }
 
 async function applySettings(patch) {
-  store.settings = { ...store.settings, ...sanitizeSettings(patch) };
-  app.setLoginItemSettings({ openAtLogin: store.settings.launchOnStartup });
+  const previous = store.settings;
+  store.settings = { ...previous, ...sanitizeSettings(patch) };
+  if (previous.trackingEnabled && !store.settings.trackingEnabled) resetActivity();
+  if (previous.launchOnStartup !== store.settings.launchOnStartup) updateLoginItem();
   if (store.timer.status === 'idle') {
     store.timer = { ...createInitialTimer(store.settings), completedCycles: store.timer.completedCycles };
   }
   await store.saveSettings();
   await store.saveTimer();
   syncFloatWindow();
-  await broadcast();
+  broadcast();
   return snapshot();
 }
 
 async function setTracking(enabled) {
   store.settings.trackingEnabled = Boolean(enabled);
-  if (!enabled) {
-    currentActivity = null;
-    currentSegment = null;
-    focusGate.reset();
-  }
+  if (!enabled) resetActivity();
   await store.saveSettings();
   await store.saveDay(true);
-  await broadcast();
+  broadcast();
   return snapshot();
 }
 
@@ -323,12 +353,13 @@ async function timerAction(action) {
   if (action === 'reset') store.timer = { ...createInitialTimer(store.settings), completedCycles: timer.completedCycles };
   if (action === 'skip') store.timer = { ...createInitialTimer(store.settings), completedCycles: timer.completedCycles };
   await store.saveTimer();
-  await broadcast();
-  return snapshot();
+  broadcast();
 }
 
 async function showMainWindow() {
-  if (!mainWindow || mainWindow.isDestroyed()) await createWindow();
+  if (!store || quitting) return;
+  if (!mainWindow) await createWindow();
+  if (!mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
@@ -346,6 +377,8 @@ function currentFloatState() {
 }
 
 function persistFloatBounds() {
+  clearTimeout(floatSaveTimer);
+  floatSaveTimer = null;
   const state = currentFloatState();
   if (!state) return Promise.resolve();
   return store.saveFloatWindow(state).catch((error) => console.error('Save float position failed:', error));
@@ -358,7 +391,9 @@ function scheduleFloatBoundsSave() {
 
 function syncFloatWindow() {
   if (!floatWindow || floatWindow.isDestroyed()) return;
-  floatWindow.setAlwaysOnTop(store.settings.floatAlwaysOnTop, 'floating');
+  if (floatWindow.isAlwaysOnTop() !== store.settings.floatAlwaysOnTop) {
+    floatWindow.setAlwaysOnTop(store.settings.floatAlwaysOnTop, 'floating');
+  }
   floatWindow.setMovable(!store.settings.floatLocked);
   const collapsed = store.settings.floatCollapsed;
   const size = floatContentSize(collapsed);
@@ -393,14 +428,19 @@ function openFloatMenu() {
 
 function showFloatWindow() {
   floatDismissed = false;
-  syncWindows();
+  syncWindows(true);
 }
 
 function updateTrayMenu() {
   if (!tray || tray.isDestroyed() || !store) return;
+  const canOpenBreak = shouldShowForcedBreak(store.settings, store.timer);
+  const state = `${store.settings.trackingEnabled}:${canOpenBreak}`;
+  if (trayMenuState === state) return;
+  trayMenuState = state;
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: '打开迹刻', click: () => void showMainWindow() },
     { label: '显示番茄钟浮窗', click: showFloatWindow },
+    { label: '查看休息倒计时', enabled: canOpenBreak, click: showBreakReminder },
     { type: 'separator' },
     { label: store.settings.trackingEnabled ? '暂停活动记录' : '继续活动记录', click: () => void setTracking(!store.settings.trackingEnabled) },
     { type: 'separator' },
@@ -418,7 +458,8 @@ function createTray() {
 
 function registerIpc() {
   ipcMain.handle('snapshot:get', snapshot);
-  ipcMain.handle('log:get', async (_event, date) => presentDayLog(await store.loadDay(date)));
+  ipcMain.handle('timer:get', timerSnapshot);
+  ipcMain.handle('log:get', async (_event, date) => presentDayLog(date === store.today.date ? store.today : await store.loadDay(date)));
   ipcMain.handle('settings:update', (_event, patch) => applySettings(patch && typeof patch === 'object' ? patch : {}));
   ipcMain.handle('tracking:set', (_event, enabled) => setTracking(enabled));
   ipcMain.handle('timer:action', (_event, action) => {
@@ -476,17 +517,13 @@ async function createWindow() {
     webPreferences: webPreferences(),
   });
   mainWindow.once('ready-to-show', () => mainWindow?.show());
-  mainWindow.on('close', (event) => {
-    if (!quitting) {
-      event.preventDefault();
-      mainWindow?.hide();
-    }
-  });
+  mainWindow.on('focus', () => syncWindows());
+  mainWindow.on('restore', sendMainSnapshot);
   mainWindow.on('closed', () => { mainWindow = null; });
   await loadRenderer(mainWindow);
 }
 
-async function createFloatWindow() {
+async function createFloatWindow(showRequested) {
   const collapsed = store.settings.floatCollapsed;
   const bounds = restoreFloatBounds(store.floatWindowState, floatDisplays(), collapsed);
   floatWindow = new BrowserWindow({
@@ -499,6 +536,7 @@ async function createFloatWindow() {
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
+    focusable: false,
     movable: !store.settings.floatLocked,
     alwaysOnTop: store.settings.floatAlwaysOnTop,
     skipTaskbar: true,
@@ -506,9 +544,14 @@ async function createFloatWindow() {
     backgroundMaterial: 'acrylic',
     webPreferences: webPreferences(),
   });
-  floatWindow.setAlwaysOnTop(store.settings.floatAlwaysOnTop, 'floating');
-  floatWindow.once('ready-to-show', () => {
-    if (floatWindow && shouldShowFloatingTimer(store.settings, store.timer, floatDismissed)) floatWindow.showInactive();
+  const window = floatWindow;
+  window.once('ready-to-show', () => {
+    if (window.isDestroyed()) return;
+    if (shouldShowFloatingTimer(store.settings, store.timer, floatDismissed) && (showRequested || mainWindow?.isFocused())) {
+      window.showInactive();
+    } else {
+      window.destroy();
+    }
   });
   floatWindow.on('move', () => {
     if (!floatDragging || floatBoundsApplying || !floatWindow || floatWindow.isDestroyed()) return;
@@ -524,54 +567,89 @@ async function createFloatWindow() {
   floatWindow.on('moved', () => void persistFloatBounds());
   floatWindow.on('closed', () => {
     clearTimeout(floatSaveTimer);
+    floatSaveTimer = null;
     floatDragging = false;
     floatWindow = null;
   });
-  await loadRenderer(floatWindow, 'float');
+  try {
+    await loadRenderer(window, 'float');
+  } catch (error) {
+    if (!window.isDestroyed()) {
+      window.destroy();
+      throw error;
+    }
+  }
+}
+
+function showBreakReminder() {
+  if (quitting || !shouldShowForcedBreak(store.settings, store.timer)) return;
+  if (breakWindow) {
+    if (breakWindow.isMinimized()) breakWindow.restore();
+    breakWindow.show();
+  } else {
+    void createBreakWindow().catch((error) => console.error('Break window failed to load:', error));
+  }
 }
 
 async function createBreakWindow() {
   breakWindow = new BrowserWindow({
+    width: 900,
+    height: 690,
+    minWidth: 690,
+    minHeight: 550,
     show: false,
-    fullscreen: true,
-    frame: false,
     autoHideMenuBar: true,
-    alwaysOnTop: true,
-    skipTaskbar: true,
+    title: '迹刻 Daytrace · 休息倒计时',
     backgroundColor: '#eef1f5',
     webPreferences: webPreferences(),
   });
-  breakWindow.setAlwaysOnTop(true, 'screen-saver');
-  breakWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  const window = breakWindow;
   breakWindow.once('ready-to-show', () => {
-    if (breakWindow && shouldShowForcedBreak(store.settings, store.timer)) breakWindow.show();
+    if (!window.isDestroyed() && shouldShowForcedBreak(store.settings, store.timer)) window.show();
   });
-  breakWindow.on('close', (event) => {
-    if (!quitting) event.preventDefault();
-  });
+  breakWindow.on('restore', broadcastTimer);
   breakWindow.on('closed', () => { breakWindow = null; });
-  await loadRenderer(breakWindow, 'break');
+  try {
+    await loadRenderer(window, 'break');
+  } catch (error) {
+    if (!window.isDestroyed()) {
+      window.destroy();
+      throw error;
+    }
+  }
 }
 
 if (gotLock) {
-  app.on('second-instance', () => void showMainWindow());
+  app.on('second-instance', (_event, args) => {
+    if (!args.includes(backgroundLaunch)) void showMainWindow();
+  });
   app.on('activate', () => void showMainWindow());
 
   app.whenReady().then(async () => {
     store = new LocalStore(app.getPath('userData'));
     await store.init();
     registerIpc();
-    app.setLoginItemSettings({ openAtLogin: store.settings.launchOnStartup });
+    if (store.settings.launchOnStartup) updateLoginItem();
     createTray();
-    await createWindow();
+    if (!process.argv.includes(backgroundLaunch)) await createWindow();
     syncWindows();
+    powerMonitor.on('suspend', () => {
+      resetActivity();
+      void store.saveDay(true).catch((error) => console.error('Save on suspend failed:', error));
+    });
     setInterval(() => {
+      if (quitting || store.timer.status !== 'running') return;
       const result = tickTimer(store.timer);
       store.timer = result.timer;
-      if (result.completedPhase) void finishPhase(result.completedPhase).then(broadcast);
-      else if (store.timer.status === 'running') void broadcast();
+      if (result.completedPhase) {
+        void finishPhase(result.completedPhase)
+          .catch((error) => console.error('Save timer phase failed:', error))
+          .finally(broadcast);
+      } else {
+        broadcastTimer();
+      }
     }, 1000);
-    setInterval(recordActivity, 5000);
+    setInterval(recordActivity, ACTIVITY_INTERVAL_MS);
     setInterval(() => void runScheduledReports(), 30_000);
     await recordActivity();
     await runScheduledReports();
@@ -584,9 +662,15 @@ if (gotLock) {
     if (!store || quitting) return;
     event.preventDefault();
     quitting = true;
-    await persistFloatBounds();
-    await store.saveDay(true);
-    await store.saveTimer();
-    app.quit();
+    resetActivity();
+    try {
+      await persistFloatBounds();
+      await store.saveDay(true);
+      await store.saveTimer();
+    } catch (error) {
+      console.error('Save on exit failed:', error);
+    } finally {
+      app.quit();
+    }
   });
 }

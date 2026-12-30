@@ -117,12 +117,18 @@ export interface AppSnapshot {
 
 export type FloatWindowControl = 'pin' | 'lock' | 'collapse' | 'expand' | 'toggle-collapse' | 'reset-position' | 'menu' | 'drag-start' | 'drag-end';
 
+export type TimerSnapshot = {
+  timer: TimerState;
+  settings: Pick<Settings, 'floatCollapsed' | 'floatAlwaysOnTop'>;
+};
+
 export interface DaytraceApi {
   getSnapshot(): Promise<AppSnapshot>;
+  getTimerSnapshot(): Promise<TimerSnapshot>;
   getLog(date: string): Promise<DayLog>;
   updateSettings(patch: Partial<Settings>): Promise<AppSnapshot>;
   setTracking(enabled: boolean): Promise<AppSnapshot>;
-  timerAction(action: 'start' | 'pause' | 'resume' | 'reset' | 'skip'): Promise<AppSnapshot>;
+  timerAction(action: 'start' | 'pause' | 'resume' | 'reset' | 'skip'): Promise<void>;
   openDataFolder(): Promise<void>;
   hideFloat(): Promise<void>;
   floatControl(action: FloatWindowControl): Promise<void>;
@@ -130,6 +136,7 @@ export interface DaytraceApi {
   generateAnalysis(kind: AnalysisKind): Promise<AnalysisReport>;
   windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<boolean | void>;
   onSnapshot(callback: (snapshot: AppSnapshot) => void): () => void;
+  onTimerSnapshot(callback: (snapshot: TimerSnapshot) => void): () => void;
 }
 
 declare global {

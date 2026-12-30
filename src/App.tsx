@@ -137,7 +137,7 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, onPage }: {
 }) {
   const [filter, setFilter] = useState<'all' | 'focus'>('all');
   const { today, currentActivity, settings, timer } = snapshot;
-  const segments = today.segments.filter((item) => filter === 'all' || item.isFocus);
+  const segments = useMemo(() => filter === 'all' ? today.segments : today.segments.filter((item) => item.isFocus), [today.segments, filter]);
   const appStats = useMemo(() => {
     const totals = new Map<string, number>();
     today.segments.filter((item) => item.category !== 'idle').forEach((item) => totals.set(item.appName, (totals.get(item.appName) || 0) + item.duration));
@@ -217,43 +217,54 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, onPage }: {
 
 function LogsPage({ snapshot, onOpenData, onToast }: { snapshot: AppSnapshot; onOpenData: () => void; onToast: (message: string) => void }) {
   const [selectedDate, setSelectedDate] = useState(snapshot.today.date);
-  const [log, setLog] = useState<DayLog>(snapshot.today);
-  useEffect(() => { api.getLog(selectedDate).then(setLog); }, [selectedDate, snapshot.today.date, snapshot.today.generatedAt]);
+  const [archivedLog, setArchivedLog] = useState<DayLog | null>(null);
+  const todayDate = snapshot.today.date;
+  const log = selectedDate === todayDate ? snapshot.today : archivedLog;
+  useEffect(() => {
+    if (selectedDate === todayDate) return;
+    let active = true;
+    void api.getLog(selectedDate).then((day) => { if (active) setArchivedLog(day); });
+    return () => { active = false; };
+  }, [selectedDate, todayDate]);
   return (
     <div className="page logs-page">
       <header className="page-header"><div><span className="eyebrow">DAILY ARCHIVE</span><h1>每一天，都有迹可循。</h1><p>每天一份活动日志，无需注册，也不会上传。</p></div><button className="secondary-button" onClick={snapshot.isDesktop ? onOpenData : () => onToast('桌面版可打开本地日志文件夹')}><FolderOpen size={16} /> 打开日志文件夹</button></header>
       <div className="logs-layout">
         <aside className="date-list">
           <span className="eyebrow">最近记录</span>
-          {snapshot.logs.map((item, index) => (
+          {snapshot.logs.map((item) => (
             <button key={item.date} className={selectedDate === item.date ? 'active' : ''} onClick={() => setSelectedDate(item.date)}>
-              <span>{index === 0 ? '今天' : fullDate(item.date)}</span><strong>{item.date.slice(5).replace('-', ' / ')}</strong><small>{formatDuration(item.totalActiveSeconds)} · {item.pomodorosCompleted} 个番茄钟</small>
+              <span>{item.date === todayDate ? '今天' : fullDate(item.date)}</span><strong>{item.date.slice(5).replace('-', ' / ')}</strong><small>{formatDuration(item.totalActiveSeconds)} · {item.pomodorosCompleted} 个番茄钟</small>
             </button>
           ))}
         </aside>
-        <main className="log-detail">
+        {log?.date === selectedDate ? <main className="log-detail">
           <SectionTitle eyebrow={log.date} title={fullDate(log.date)} action={<span className="file-pill"><FileText size={14} /> {log.date}.md</span>} />
           <section className="log-summary"><div><span>活跃</span><strong>{formatDuration(log.totalActiveSeconds)}</strong></div><div><span>专注</span><strong>{formatDuration(log.totalFocusSeconds)}</strong></div><div><span>番茄钟</span><strong>{log.pomodoros.length} 个</strong></div></section>
           <div className="log-table-header"><span>时间 / 应用</span><span>分类</span><span>时长</span></div>
           {log.segments.map((item) => <div className="log-table-row" key={item.id}><div><strong>{time(item.start)} — {time(item.end)} · {item.appName}</strong><p>{item.title}</p></div><span className={`category-text ${categoryMeta[item.category].className}`}>{categoryMeta[item.category].label}</span><strong>{formatDuration(item.duration)}</strong></div>)}
           {!log.segments.length && <div className="empty-state archive-empty"><FileText size={30} /><strong>这一天的日志已归档</strong><p>{snapshot.isDesktop ? '当天没有记录活动片段。' : '历史日志的完整片段由 Windows 桌面版保存在本机。'}</p></div>}
-        </main>
+        </main> : <div className="app-loading"><span>正在读取活动日志…</span></div>}
       </div>
     </div>
   );
 }
 
 function WeekPage({ snapshot }: { snapshot: AppSnapshot }) {
-  const [summary, setSummary] = useState<WeeklySummary | null>(null);
-  const dates = snapshot.logs.slice(0, 7).map((item) => item.date);
-  const refreshKey = `${snapshot.today.date}:${snapshot.today.totalActiveSeconds}:${snapshot.today.totalFocusSeconds}:${snapshot.today.pomodoros.length}`;
+  const [archivedDays, setArchivedDays] = useState<DayLog[] | null>(null);
+  const dates = snapshot.logs.slice(0, 7).filter(({ date }) => date !== snapshot.today.date).map(({ date }) => date).join(',');
   useEffect(() => {
     let active = true;
-    void Promise.all(dates.map((date) => api.getLog(date))).then((days) => {
-      if (active) setSummary(createWeeklySummary(days, new Date(`${snapshot.today.date}T12:00:00`)));
+    void Promise.all(dates ? dates.split(',').map((date) => api.getLog(date)) : []).then((days) => {
+      if (active) setArchivedDays(days);
     });
     return () => { active = false; };
-  }, [dates.join(','), refreshKey]);
+  }, [dates]);
+
+  const summary = useMemo<WeeklySummary | null>(() => archivedDays && createWeeklySummary(
+    [snapshot.today, ...archivedDays.filter(({ date }) => date !== snapshot.today.date)],
+    new Date(`${snapshot.today.date}T12:00:00`),
+  ), [archivedDays, snapshot.today]);
 
   if (!summary) return <div className="app-loading"><ChartNoAxesColumnIncreasing size={28} /><span>正在汇总这一周…</span></div>;
   const maxSeconds = Math.max(...summary.days.map((day) => day.totalActiveSeconds), 1);
@@ -358,7 +369,7 @@ function SettingsPage({ snapshot, updateSettings, onOpenData, onToast }: { snaps
         <div className="setting-row"><div><h3>开机启动迹刻</h3><p>登录 Windows 后自动开始本地活动记录。</p></div><Toggle checked={settings.launchOnStartup} onChange={(launchOnStartup) => updateSettings({ launchOnStartup })} label="开机启动" /></div>
         <div className="setting-row"><div><h3>系统通知</h3><p>自动开始、阶段结束和休息结束时发送通知。</p></div><Toggle checked={settings.showNotifications} onChange={(showNotifications) => updateSettings({ showNotifications })} label="系统通知" /></div>
         <div className="setting-row"><div><h3>桌面番茄钟浮窗</h3><p>计时期间显示透明悬浮窗；收起不会停止计时。</p></div><Toggle checked={settings.showFloatingTimer} onChange={(showFloatingTimer) => updateSettings({ showFloatingTimer })} label="桌面番茄钟浮窗" /></div>
-        <div className="setting-row"><div><h3>自动专注后的强制休息</h3><p>自动番茄钟结束后全屏提醒；紧急情况可长按 3 秒跳过。</p></div><Toggle checked={settings.forceBreak} onChange={(forceBreak) => updateSettings({ forceBreak })} label="强制休息提醒" /></div>
+        <div className="setting-row"><div><h3>自动专注后的休息倒计时</h3><p>自动专注结束后，可从系统通知或托盘打开休息页面。</p></div><Toggle checked={settings.forceBreak} onChange={(forceBreak) => updateSettings({ forceBreak })} label="休息倒计时页面" /></div>
       </section>
       <section className="settings-group data-settings">
         <div className="settings-group-heading"><ShieldCheck size={19} /><div><h2>本地数据</h2><p>没有账号、没有同步、没有云端数据库</p></div></div>
@@ -383,8 +394,12 @@ export default function App() {
   const [toast, setToast] = useState<Toast>(null);
 
   useEffect(() => {
-    api.getSnapshot().then(setSnapshot);
-    return api.onSnapshot(setSnapshot);
+    void api.getSnapshot().then(setSnapshot);
+    const unsubscribe = api.onSnapshot(setSnapshot);
+    const unsubscribeTimer = window.daytrace?.onTimerSnapshot(({ timer }) => {
+      setSnapshot((current) => current && { ...current, timer });
+    });
+    return () => { unsubscribe(); unsubscribeTimer?.(); };
   }, []);
 
   useEffect(() => {
@@ -398,7 +413,7 @@ export default function App() {
   const showToast = (message: string) => setToast({ id: Date.now(), message });
   const updateSettings = (patch: Partial<Settings>) => api.updateSettings(patch).then(setSnapshot);
   const timerAction = (action: 'start' | 'pause' | 'resume' | 'reset' | 'skip') => {
-    api.timerAction(action).then(setSnapshot);
+    void api.timerAction(action).catch(() => showToast('暂时无法更新番茄钟'));
     if (action === 'start' || action === 'resume') showToast('番茄钟已开始，保持自己的节奏');
     if (action === 'reset') showToast('已重置当前番茄钟');
   };

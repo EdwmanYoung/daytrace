@@ -3,7 +3,7 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 import { Minus, Pin, PinOff, X } from 'lucide-react';
 import { api } from './lib/api';
 import { formatDuration } from '../shared/focus.js';
-import type { AppSnapshot, TimerStatus } from '../shared/types';
+import type { TimerSnapshot, TimerStatus } from '../shared/types';
 
 function PixelIcon({ name }: { name: 'pause' | 'play' | 'skip' }) {
   const paths = {
@@ -19,7 +19,7 @@ function primaryAction(status: TimerStatus) {
 }
 
 export default function FloatingTimer() {
-  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<TimerSnapshot | null>(null);
   const [dragging, setDragging] = useState(false);
   const draggingRef = useRef(false);
 
@@ -30,8 +30,8 @@ export default function FloatingTimer() {
   };
 
   useEffect(() => {
-    void api.getSnapshot().then(setSnapshot);
-    return api.onSnapshot(setSnapshot);
+    void api.getTimerSnapshot().then(setSnapshot);
+    return api.onTimerSnapshot(setSnapshot);
   }, []);
 
   useEffect(() => {
@@ -73,7 +73,7 @@ export default function FloatingTimer() {
         onMouseDown={(event) => { if (event.button === 0 && !(event.target as HTMLElement).closest('button')) startDragging(); }}
       >
         <strong className="float-mini-time">{formatDuration(timer.remainingSeconds, true)}</strong>
-        <button className="pixel-primary float-mini-action" aria-label={timer.status === 'running' ? '暂停计时' : '继续计时'} onClick={() => void api.timerAction(action).then(setSnapshot)}>
+        <button className="pixel-primary float-mini-action" aria-label={timer.status === 'running' ? '暂停计时' : '继续计时'} onClick={() => void api.timerAction(action)}>
           <PixelIcon name={timer.status === 'running' ? 'pause' : 'play'} />
         </button>
         <i className="float-progress" style={{ transform: `scaleX(${progress})` }} />
@@ -110,8 +110,8 @@ export default function FloatingTimer() {
           <strong>{formatDuration(timer.remainingSeconds, true)}</strong>
         </div>
         <div className="float-actions">
-          <button className="pixel-primary" aria-label={timer.status === 'running' ? '暂停计时' : '继续计时'} title={timer.status === 'running' ? '暂停' : '继续'} onClick={() => void api.timerAction(action).then(setSnapshot)}><PixelIcon name={timer.status === 'running' ? 'pause' : 'play'} /></button>
-          <button aria-label="跳过本阶段" title="跳过本阶段" onClick={() => void api.timerAction('skip').then(setSnapshot)}><PixelIcon name="skip" /></button>
+          <button className="pixel-primary" aria-label={timer.status === 'running' ? '暂停计时' : '继续计时'} title={timer.status === 'running' ? '暂停' : '继续'} onClick={() => void api.timerAction(action)}><PixelIcon name={timer.status === 'running' ? 'pause' : 'play'} /></button>
+          <button aria-label="跳过本阶段" title="跳过本阶段" onClick={() => void api.timerAction('skip')}><PixelIcon name="skip" /></button>
         </div>
       </section>
       <i className="float-progress" aria-label={`本阶段已完成 ${Math.round(progress * 100)}%`} style={{ transform: `scaleX(${progress})` }} />

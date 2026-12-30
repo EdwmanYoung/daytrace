@@ -11,7 +11,7 @@
     "dev": "vite --host 0.0.0.0",
     "dev:web": "vite --host 0.0.0.0",
     "dev:desktop": "concurrently -k -n WEB,DESKTOP -c cyan,green \"vite --host 127.0.0.1\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 node scripts/electron-desktop.cjs\"",
-    "build": "tsc -b && vite build",
+    "build": "node scripts/build-foreground-collector.cjs && tsc -b && vite build",
     "test": "vitest run",
     "dist": "npm run build && node scripts/electron-builder.cjs --win nsis --x64",
     "preview": "vite preview --host 127.0.0.1"
@@ -45,6 +45,7 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "!electron/**/*.cs",
       "shared/**/*.js",
       "assets/**/*",
       "package.json"
