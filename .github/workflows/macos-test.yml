@@ -61,13 +61,18 @@ jobs:
       - name: Build unsigned ${{ matrix.arch }} DMG and ZIP
         run: npm run dist:mac -- --${{ matrix.arch }} --publish never
 
-      - name: Verify package signatures are absent
+      - name: Verify no Developer ID signature
         run: |
           app=$(find release-win -maxdepth 2 -name "*.app" -print -quit)
           test -n "$app"
-          if codesign -dv "$app" 2>&1; then
-            echo "Expected an unsigned test build" >&2
-            exit 1
+          set +e
+          signature=$(codesign -dv "$app" 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$signature"
+          if [ "$status" -eq 0 ]; then
+            printf '%s\n' "$signature" | grep -q "Signature=adhoc"
+            printf '%s\n' "$signature" | grep -q "TeamIdentifier=not set"
           fi
 
       - name: Upload test packages
