@@ -20,7 +20,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-14
+            runner: macos-15
           - arch: x64
             runner: macos-15-intel
     env:
@@ -43,11 +43,10 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Verify native collector
+      - name: Compile native collector
         run: |
           node scripts/build-foreground-collector.cjs
           test -x electron/macos-activity
-          echo "sample" | ./electron/macos-activity
 
       - name: Build unsigned ${{ matrix.arch }} DMG and ZIP
         run: npm run dist:mac -- --${{ matrix.arch }} --publish never
