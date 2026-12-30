@@ -415,10 +415,10 @@ html.float-window, html.float-window body, html.float-window #root { min-width: 
 .float-window-actions button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; color: var(--muted); background: transparent; border: 0; border-radius: 4px; }
 .float-window-actions button:hover { color: var(--ink); background: var(--muted-surface); }
 .float-body { -webkit-app-region: no-drag; display: flex; flex: 1; align-items: center; justify-content: space-between; min-height: 0; }
-.float-time, .float-mini-time { display: block; color: var(--ink); font-family: var(--mono); font-size: 42px; line-height: 50px; font-weight: 600; letter-spacing: -1.5px; font-variant-numeric: tabular-nums; }
+.float-time { display: block; color: var(--ink); font-family: var(--mono); font-size: 42px; line-height: 50px; font-weight: 600; letter-spacing: -1.5px; font-variant-numeric: tabular-nums; }
 .is-paused .float-time { color: var(--muted); }
 .float-actions { display: flex; align-items: center; gap: 10px; }
-.float-actions button, .float-mini-action { display: grid; place-items: center; padding: 0; border-radius: 50%; }
+.float-actions button { display: grid; place-items: center; padding: 0; border-radius: 50%; }
 .float-skip { width: 36px; height: 36px; color: var(--text); background: var(--muted-surface); border: 0; }
 .float-skip:hover { background: #e7eaf0; }
 .float-primary { width: 44px; height: 44px; color: #fff; background: var(--blue); border: 1px solid var(--blue); }
@@ -429,10 +429,6 @@ html.float-window, html.float-window body, html.float-window #root { min-width: 
 .float-progress i { display: block; height: 100%; border-radius: 2px; background: var(--blue); transition: width 400ms linear; }
 .is-break .float-progress i { background: var(--rest); }
 .is-paused .float-progress i { background: var(--faint); }
-.float-shell.is-collapsed { -webkit-app-region: drag; flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; width: 216px; height: 48px; padding: 7px 8px 7px 14px; border-radius: 14px; }
-.float-mini-time { font-size: 23px; line-height: 30px; letter-spacing: -.8px; }
-.float-mini-action { -webkit-app-region: no-drag; width: 32px; height: 32px; }
-.is-collapsed .float-progress { position: absolute; left: 12px; right: 12px; bottom: 0; width: auto; height: 2px; }
 .is-dragging { opacity: .92; }
 
 /* 强制休息页保留既有业务交互，并沿用同一套设计 Token。 */

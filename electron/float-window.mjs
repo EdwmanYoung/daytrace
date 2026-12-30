@@ -1,11 +1,11 @@
 const LEGACY_SHADOW_INSET = 12;
 
-export function floatContentSize(collapsed = false) {
-  return collapsed ? { width: 216, height: 48 } : { width: 336, height: 140 };
+export function floatContentSize() {
+  return { width: 336, height: 140 };
 }
 
-export function defaultFloatBounds(workArea, collapsed = false) {
-  const size = floatContentSize(collapsed);
+export function defaultFloatBounds(workArea) {
+  const size = floatContentSize();
   const offset = 24;
   return {
     x: Math.round(workArea.x + workArea.width - size.width - offset),
@@ -27,15 +27,15 @@ function clampToArea(bounds, area) {
   };
 }
 
-export function restoreFloatBounds(saved, displays, collapsed = false) {
+export function restoreFloatBounds(saved, displays) {
   const primary = displays[0]?.workArea || { x: 0, y: 0, width: 1440, height: 900 };
-  const fallback = defaultFloatBounds(primary, collapsed);
+  const fallback = defaultFloatBounds(primary);
   const bounds = saved?.bounds;
   if (!bounds || !['x', 'y', 'width', 'height'].every((key) => Number.isFinite(bounds[key]))) return fallback;
 
-  const size = floatContentSize(collapsed);
-  // Older bounds included transparent padding around the visible timer.
-  const legacyOffset = [{ width: 320, height: 112 }, floatContentSize(false), floatContentSize(true)].some((content) =>
+  const size = floatContentSize();
+  // 兼容旧版阴影边距和迷你条尺寸，但始终还原为完整浮窗。
+  const legacyOffset = [{ width: 320, height: 112 }, floatContentSize(), { width: 216, height: 48 }].some((content) =>
     bounds.width === content.width + LEGACY_SHADOW_INSET * 2 && bounds.height === content.height + LEGACY_SHADOW_INSET * 2,
   ) ? LEGACY_SHADOW_INSET : 0;
   const restored = { x: Math.round(bounds.x + legacyOffset), y: Math.round(bounds.y + legacyOffset), ...size };

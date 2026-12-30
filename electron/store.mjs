@@ -88,6 +88,7 @@ export class LocalStore {
     await fs.mkdir(this.logsDir, { recursive: true });
     await fs.mkdir(this.reportsDir, { recursive: true });
     const { settingsVersion: savedVersion, ...savedSettings } = (await readJson(this.settingsFile, {})) ?? {};
+    delete savedSettings.floatCollapsed;
     this.settings = { ...DEFAULT_SETTINGS, ...savedSettings };
     if (savedVersion == null && this.settings.floatAlwaysOnTop) {
       this.settings.floatAlwaysOnTop = false;

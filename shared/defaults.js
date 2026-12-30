@@ -11,7 +11,6 @@ export const DEFAULT_SETTINGS = {
   showFloatingTimer: true,
   floatAlwaysOnTop: false,
   floatLocked: false,
-  floatCollapsed: false,
   forceBreak: true,
   dailyAnalysisEnabled: true,
   weeklyAnalysisEnabled: true,

@@ -77,8 +77,7 @@ function snapshot() {
 }
 
 function timerSnapshot() {
-  const { floatCollapsed, floatAlwaysOnTop } = store.settings;
-  return { timer: store.timer, settings: { floatCollapsed, floatAlwaysOnTop } };
+  return { timer: store.timer, settings: { floatAlwaysOnTop: store.settings.floatAlwaysOnTop } };
 }
 
 function webPreferences() {
@@ -302,6 +301,7 @@ async function runScheduledReports() {
 
 function sanitizeSettings(patch) {
   const next = { ...patch };
+  delete next.floatCollapsed;
   const limits = {
     focusThresholdMinutes: [1, 60], focusMinutes: [1, 120], shortBreakMinutes: [1, 60],
     longBreakMinutes: [1, 120], cyclesBeforeLongBreak: [2, 12],
@@ -312,7 +312,7 @@ function sanitizeSettings(patch) {
   for (const key of ['learningApps', 'focusKeywords']) {
     if (key in next && Array.isArray(next[key])) next[key] = [...new Set(next[key].map((item) => String(item).trim()).filter(Boolean))].slice(0, 100);
   }
-  for (const key of ['trackingEnabled', 'autoPomodoro', 'launchOnStartup', 'showNotifications', 'showFloatingTimer', 'floatAlwaysOnTop', 'floatLocked', 'floatCollapsed', 'forceBreak', 'dailyAnalysisEnabled', 'weeklyAnalysisEnabled']) {
+  for (const key of ['trackingEnabled', 'autoPomodoro', 'launchOnStartup', 'showNotifications', 'showFloatingTimer', 'floatAlwaysOnTop', 'floatLocked', 'forceBreak', 'dailyAnalysisEnabled', 'weeklyAnalysisEnabled']) {
     if (key in next) next[key] = Boolean(next[key]);
   }
   for (const [key, maxLength] of Object.entries({ llmBaseUrl: 1000, llmApiKey: 500, llmModel: 200 })) {
@@ -395,13 +395,12 @@ function syncFloatWindow() {
     floatWindow.setAlwaysOnTop(store.settings.floatAlwaysOnTop, 'floating');
   }
   floatWindow.setMovable(!store.settings.floatLocked);
-  const collapsed = store.settings.floatCollapsed;
-  const size = floatContentSize(collapsed);
+  const size = floatContentSize();
   const bounds = floatWindow.getBounds();
   if (bounds.width === size.width && bounds.height === size.height) return;
   const display = screen.getDisplayMatching(bounds);
   const centered = { ...bounds, x: bounds.x + Math.round((bounds.width - size.width) / 2) };
-  const next = restoreFloatBounds({ displayId: display.id, bounds: centered }, floatDisplays(), collapsed);
+  const next = restoreFloatBounds({ displayId: display.id, bounds: centered }, floatDisplays());
   floatBoundsApplying = true;
   floatWindow.setBounds(next);
   floatBoundsApplying = false;
@@ -410,7 +409,7 @@ function syncFloatWindow() {
 
 function resetFloatPosition() {
   if (!floatWindow || floatWindow.isDestroyed()) return;
-  floatWindow.setBounds(defaultFloatBounds(screen.getPrimaryDisplay().workArea, store.settings.floatCollapsed));
+  floatWindow.setBounds(defaultFloatBounds(screen.getPrimaryDisplay().workArea));
   void persistFloatBounds();
 }
 
@@ -421,7 +420,6 @@ function openFloatMenu() {
     { label: '始终置顶', type: 'checkbox', checked: settings.floatAlwaysOnTop, click: () => void applySettings({ floatAlwaysOnTop: !settings.floatAlwaysOnTop }) },
     { label: '锁定位置', type: 'checkbox', checked: settings.floatLocked, click: () => void applySettings({ floatLocked: !settings.floatLocked }) },
     { type: 'separator' },
-    { label: settings.floatCollapsed ? '展开浮窗' : '折叠为迷你条', click: () => void applySettings({ floatCollapsed: !settings.floatCollapsed }) },
     { label: '重置位置', click: resetFloatPosition },
   ]).popup({ window: floatWindow });
 }
@@ -488,9 +486,6 @@ function registerIpc() {
     if (!floatWindow || floatWindow.isDestroyed() || event.sender !== floatWindow.webContents) return false;
     if (action === 'pin') await applySettings({ floatAlwaysOnTop: !store.settings.floatAlwaysOnTop });
     else if (action === 'lock') await applySettings({ floatLocked: !store.settings.floatLocked });
-    else if (action === 'collapse') await applySettings({ floatCollapsed: true });
-    else if (action === 'expand') await applySettings({ floatCollapsed: false });
-    else if (action === 'toggle-collapse') await applySettings({ floatCollapsed: !store.settings.floatCollapsed });
     else if (action === 'reset-position') resetFloatPosition();
     else if (action === 'menu') openFloatMenu();
     else if (action === 'drag-start') floatDragging = true;
@@ -524,8 +519,7 @@ async function createWindow() {
 }
 
 async function createFloatWindow(showRequested) {
-  const collapsed = store.settings.floatCollapsed;
-  const bounds = restoreFloatBounds(store.floatWindowState, floatDisplays(), collapsed);
+  const bounds = restoreFloatBounds(store.floatWindowState, floatDisplays());
   floatWindow = new BrowserWindow({
     ...bounds,
     show: false,

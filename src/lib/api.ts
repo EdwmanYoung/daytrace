@@ -88,12 +88,9 @@ class BrowserApi implements DaytraceApi {
     return Promise.resolve();
   }
 
-  async floatControl(action: 'pin' | 'lock' | 'collapse' | 'expand' | 'toggle-collapse' | 'reset-position' | 'menu' | 'drag-start' | 'drag-end') {
+  async floatControl(action: 'pin' | 'lock' | 'reset-position' | 'menu' | 'drag-start' | 'drag-end') {
     if (action === 'pin') this.state.settings.floatAlwaysOnTop = !this.state.settings.floatAlwaysOnTop;
     if (action === 'lock') this.state.settings.floatLocked = !this.state.settings.floatLocked;
-    if (action === 'collapse') this.state.settings.floatCollapsed = true;
-    if (action === 'expand') this.state.settings.floatCollapsed = false;
-    if (action === 'toggle-collapse') this.state.settings.floatCollapsed = !this.state.settings.floatCollapsed;
     this.emit();
   }
 

@@ -66,7 +66,6 @@ export interface Settings {
   showFloatingTimer: boolean;
   floatAlwaysOnTop: boolean;
   floatLocked: boolean;
-  floatCollapsed: boolean;
   forceBreak: boolean;
   dailyAnalysisEnabled: boolean;
   weeklyAnalysisEnabled: boolean;
@@ -115,11 +114,11 @@ export interface AppSnapshot {
   isDesktop: boolean;
 }
 
-export type FloatWindowControl = 'pin' | 'lock' | 'collapse' | 'expand' | 'toggle-collapse' | 'reset-position' | 'menu' | 'drag-start' | 'drag-end';
+export type FloatWindowControl = 'pin' | 'lock' | 'reset-position' | 'menu' | 'drag-start' | 'drag-end';
 
 export type TimerSnapshot = {
   timer: TimerState;
-  settings: Pick<Settings, 'floatCollapsed' | 'floatAlwaysOnTop'>;
+  settings: Pick<Settings, 'floatAlwaysOnTop'>;
 };
 
 export interface DaytraceApi {
