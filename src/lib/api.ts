@@ -84,6 +84,16 @@ class BrowserApi implements DaytraceApi {
     return Promise.resolve();
   }
 
+  async requestActivityPermission() {
+    this.state.activityPermission = { required: false, granted: true };
+    this.emit();
+    return this.getSnapshot();
+  }
+
+  async openActivityPermissionSettings() {
+    return Promise.resolve();
+  }
+
   async hideFloat() {
     return Promise.resolve();
   }
@@ -95,7 +105,7 @@ class BrowserApi implements DaytraceApi {
   }
 
   async getLlmModels(): Promise<string[]> {
-    throw new Error('界面预览不会发起真实模型请求，请在 Windows 桌面版中测试连接');
+    throw new Error('界面预览不会发起真实模型请求，请在桌面版中测试连接');
   }
 
   async generateAnalysis(kind: AnalysisKind) {

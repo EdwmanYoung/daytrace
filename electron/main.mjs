@@ -1,9 +1,9 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, shell, Tray } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, shell, systemPreferences, Tray } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { LocalStore } from './store.mjs';
-import { ForegroundCollector } from './windows-activity.mjs';
+import { ActivityCollector } from './activity-collector.mjs';
 import { ACTIVITY_INTERVAL_MS, recordActivitySample } from './activity-segments.mjs';
 import { classifyActivity, FocusAutoStartGate, localDateKey, tickTimer } from '../shared/focus.js';
 import { shouldShowFloatingTimer, shouldShowForcedBreak } from '../shared/window-state.js';
@@ -31,7 +31,7 @@ let floatBoundsApplying = false;
 let floatDragging = false;
 let quitting = false;
 const focusGate = new FocusAutoStartGate();
-const foregroundCollector = new ForegroundCollector();
+const foregroundCollector = new ActivityCollector();
 let polling = false;
 let reportGenerating = false;
 let lastMarkdownSave = 0;
@@ -51,9 +51,16 @@ function friendlyAppName(processName) {
 }
 
 function updateLoginItem() {
-  if (app.isPackaged && process.platform === 'win32') {
-    app.setLoginItemSettings({ openAtLogin: store.settings.launchOnStartup, args: [backgroundLaunch] });
-  }
+  if (!app.isPackaged || !['win32', 'darwin'].includes(process.platform)) return;
+  app.setLoginItemSettings({
+    openAtLogin: store.settings.launchOnStartup,
+    ...(process.platform === 'win32' ? { args: [backgroundLaunch] } : {}),
+  });
+}
+
+function activityPermission() {
+  const required = process.platform === 'darwin';
+  return { required, granted: !required || systemPreferences.isTrustedAccessibilityClient(false) };
 }
 
 function notify(title, body, onClick) {
@@ -73,6 +80,7 @@ function snapshot() {
     reports: store.reports,
     dataPath: store.root,
     isDesktop: true,
+    activityPermission: activityPermission(),
   };
 }
 
@@ -206,11 +214,12 @@ async function recordActivity() {
       }
       return;
     }
-    const foreground = sample.processId === process.pid ? { ...sample, processName: 'Daytrace' } : sample;
+    const foreground = sample.processId === process.pid ? { ...sample, processName: 'Daytrace', appName: '迹刻 Daytrace' } : sample;
+    const displayName = foreground.appName || friendlyAppName(foreground.processName);
 
-    const classification = classifyActivity(foreground.processName, foreground.title, store.settings);
+    const classification = classifyActivity(`${foreground.processName} ${displayName}`, foreground.title, store.settings);
     const activity = {
-      appName: foreground.processName === 'Idle' ? '空闲' : friendlyAppName(foreground.processName),
+      appName: foreground.processName === 'Idle' ? '空闲' : displayName,
       processName: foreground.processName,
       title: foreground.title,
       ...classification,
@@ -449,7 +458,9 @@ function updateTrayMenu() {
 
 function createTray() {
   const image = nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png'));
-  tray = new Tray(image.resize({ width: 16, height: 16 }));
+  const trayImage = image.resize({ width: 16, height: 16 });
+  if (process.platform === 'darwin') trayImage.setTemplateImage(true);
+  tray = new Tray(trayImage);
   tray.on('click', () => void showMainWindow());
   updateTrayMenu();
 }
@@ -465,6 +476,15 @@ function registerIpc() {
     return timerAction(action);
   });
   ipcMain.handle('data:open', () => shell.openPath(store.root));
+  ipcMain.handle('activity-permission:request', () => {
+    if (process.platform === 'darwin') systemPreferences.isTrustedAccessibilityClient(true);
+    broadcast();
+    return snapshot();
+  });
+  ipcMain.handle('activity-permission:open', () => {
+    if (process.platform !== 'darwin') return false;
+    return shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
+  });
   ipcMain.handle('llm:models', (_event, config) => fetchLlmModels(config && typeof config === 'object' ? config : {}));
   ipcMain.handle('analysis:generate', (_event, kind) => generateAnalysis(kind));
   ipcMain.handle('window:control', (_event, action) => {

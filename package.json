@@ -2,7 +2,7 @@
   "name": "daytrace-desktop",
   "version": "0.0.5",
   "private": true,
-  "description": "本地优先的 Windows 活动记录与自动番茄钟",
+  "description": "本地优先的桌面活动记录与自动番茄钟",
   "type": "module",
   "main": "electron/main.mjs",
   "author": "Daytrace",
@@ -14,6 +14,7 @@
     "build": "node scripts/build-foreground-collector.cjs && tsc -b && vite build",
     "test": "vitest run",
     "dist": "npm run build && node scripts/electron-builder.cjs --win nsis --x64",
+    "dist:mac": "node scripts/build-mac-icon.cjs && npm run build && node scripts/electron-builder.cjs --mac dmg zip",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
@@ -46,6 +47,7 @@
       "dist/**/*",
       "electron/**/*",
       "!electron/**/*.cs",
+      "!electron/**/*.swift",
       "shared/**/*.js",
       "assets/**/*",
       "package.json"
@@ -55,6 +57,12 @@
       "signAndEditExecutable": false,
       "icon": "assets/icon.ico",
       "artifactName": "Daytrace-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "assets/icon.icns",
+      "identity": null,
+      "artifactName": "Daytrace-${version}-mac-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,

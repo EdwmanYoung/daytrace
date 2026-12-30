@@ -103,6 +103,11 @@ export interface LogSummary {
   segmentCount: number;
 }
 
+export interface ActivityPermissionState {
+  required: boolean;
+  granted: boolean;
+}
+
 export interface AppSnapshot {
   settings: Settings;
   today: DayLog;
@@ -112,6 +117,7 @@ export interface AppSnapshot {
   reports: AnalysisReport[];
   dataPath: string;
   isDesktop: boolean;
+  activityPermission: ActivityPermissionState;
 }
 
 export type FloatWindowControl = 'pin' | 'lock' | 'reset-position' | 'menu' | 'drag-start' | 'drag-end';
@@ -129,6 +135,8 @@ export interface DaytraceApi {
   setTracking(enabled: boolean): Promise<AppSnapshot>;
   timerAction(action: 'start' | 'pause' | 'resume' | 'reset' | 'skip'): Promise<void>;
   openDataFolder(): Promise<void>;
+  requestActivityPermission(): Promise<AppSnapshot>;
+  openActivityPermissionSettings(): Promise<void | boolean>;
   hideFloat(): Promise<void>;
   floatControl(action: FloatWindowControl): Promise<void>;
   getLlmModels(config: LlmConnection): Promise<string[]>;

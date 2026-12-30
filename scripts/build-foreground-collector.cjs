@@ -16,4 +16,11 @@ if (process.platform === 'win32') {
     '/out:' + path.join(electronDir, 'foreground-collector.exe'),
     path.join(electronDir, 'foreground-collector.cs'),
   ], { windowsHide: true, stdio: 'inherit' });
+} else if (process.platform === 'darwin') {
+  const electronDir = path.join(__dirname, '../electron');
+  execFileSync('swiftc', [
+    '-O',
+    '-o', path.join(electronDir, 'macos-activity'),
+    path.join(electronDir, 'macos-activity.swift'),
+  ], { stdio: 'inherit' });
 }

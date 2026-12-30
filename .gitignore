@@ -1,5 +1,8 @@
 node_modules/
 electron/foreground-collector.exe
+electron/macos-activity
+assets/icon.icns
+assets/icon.iconset/
 dist/
 release/
 release-win/

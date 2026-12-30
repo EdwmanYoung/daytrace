@@ -109,5 +109,6 @@ export function createDemoSnapshot(): AppSnapshot {
     ],
     dataPath: '浏览器预览数据',
     isDesktop: false,
+    activityPermission: { required: false, granted: true },
   };
 }

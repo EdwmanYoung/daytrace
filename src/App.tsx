@@ -4,7 +4,7 @@ import {
   ArrowRight, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Check,
   CircleEllipsis, Clock3, FileText, FolderOpen, Gauge, Leaf, ListFilter,
   MessageCircleMore, Moon, Pause, Play, Plus, RotateCcw, Settings2, ShieldCheck,
-  SkipForward, SlidersHorizontal, Sparkles, SquareActivity, TimerReset, X,
+  SkipForward, SlidersHorizontal, Sparkles, SquareActivity, TimerReset, X, ShieldAlert, ExternalLink,
 } from 'lucide-react';
 import { api } from './lib/api';
 import TitleBar from './TitleBar';
@@ -129,12 +129,14 @@ function TimerPanel({ snapshot, onAction, onOpenData, onToast, updateSettings }:
   );
 }
 
-function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings }: {
+function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings, onRequestPermission, onOpenPermission }: {
   snapshot: AppSnapshot;
   onAction: (action: 'start' | 'pause' | 'resume' | 'reset' | 'skip') => void;
   onOpenData: () => void;
   onToast: (message: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
+  onRequestPermission: () => void;
+  onOpenPermission: () => void;
 }) {
   const [filter, setFilter] = useState<'all' | 'focus'>('all');
   const { today, currentActivity, settings, timer } = snapshot;
@@ -151,6 +153,14 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings }: 
           {timer.status === 'running' ? '暂停专注' : timer.status === 'paused' ? '继续专注' : '立即专注'}
         </button>
       </header>
+
+      {snapshot.activityPermission.required && !snapshot.activityPermission.granted && (
+        <section className="permission-card" role="status">
+          <div className="permission-icon"><ShieldAlert size={20} /></div>
+          <div><strong>允许读取窗口标题，完善专注识别</strong><p>未授权时仍会记录前台应用，但不会读取窗口标题，标题关键词暂不参与匹配。授权仅用于本机活动记录。</p></div>
+          <div className="permission-actions"><button className="primary-button" onClick={onRequestPermission}>检查并授权</button><button className="text-button" onClick={onOpenPermission}>打开系统设置 <ExternalLink size={13} /></button></div>
+        </section>
+      )}
 
       <section className="stats-strip">
         <div><span>今日活跃</span><strong>{formatDuration(today.totalActiveSeconds)}</strong><small><SquareActivity size={13} /> {today.segments.length} 段活动</small></div>
@@ -230,7 +240,7 @@ function LogsPage({ snapshot, onOpenData, onToast }: { snapshot: AppSnapshot; on
           <section className="log-summary"><div><span>活跃</span><strong>{formatDuration(log.totalActiveSeconds)}</strong></div><div><span>专注</span><strong>{formatDuration(log.totalFocusSeconds)}</strong></div><div><span>番茄钟</span><strong>{log.pomodoros.length} 个</strong></div></section>
           <div className="log-table-header"><span>时间 / 应用</span><span>分类</span><span>时长</span></div>
           {log.segments.map((item) => <div className="log-table-row" key={item.id}><div><strong>{time(item.start)} — {time(item.end)} · {item.appName}</strong><p>{item.title}</p></div><span className={`category-text ${categoryMeta[item.category].className}`}>{categoryMeta[item.category].label}</span><strong>{formatDuration(item.duration)}</strong></div>)}
-          {!log.segments.length && <div className="empty-state archive-empty"><FileText size={30} /><strong>这一天的日志已归档</strong><p>{snapshot.isDesktop ? '当天没有记录活动片段。' : '历史日志的完整片段由 Windows 桌面版保存在本机。'}</p></div>}
+          {!log.segments.length && <div className="empty-state archive-empty"><FileText size={30} /><strong>这一天的日志已归档</strong><p>{snapshot.isDesktop ? '当天没有记录活动片段。' : '历史日志的完整片段由桌面版保存在本机。'}</p></div>}
         </main> : <div className="app-loading"><span>正在读取活动日志…</span></div>}
       </div>
     </div>
@@ -353,7 +363,7 @@ function SettingsPage({ snapshot, updateSettings, onOpenData, onToast }: { snaps
       </section>
       <section className="settings-group">
         <div className="settings-group-heading"><Settings2 size={19} /><div><h2>系统与通知</h2><p>简单、安静，不打扰</p></div></div>
-        <div className="setting-row"><div><h3>开机启动迹刻</h3><p>登录 Windows 后自动开始本地活动记录。</p></div><Toggle checked={settings.launchOnStartup} onChange={(launchOnStartup) => updateSettings({ launchOnStartup })} label="开机启动" /></div>
+        <div className="setting-row"><div><h3>开机启动迹刻</h3><p>登录系统后自动开始本地活动记录。</p></div><Toggle checked={settings.launchOnStartup} onChange={(launchOnStartup) => updateSettings({ launchOnStartup })} label="开机启动" /></div>
         <div className="setting-row"><div><h3>系统通知</h3><p>自动开始、阶段结束和休息结束时发送通知。</p></div><Toggle checked={settings.showNotifications} onChange={(showNotifications) => updateSettings({ showNotifications })} label="系统通知" /></div>
         <div className="setting-row"><div><h3>桌面番茄钟浮窗</h3><p>计时期间显示透明悬浮窗；收起不会停止计时。</p></div><Toggle checked={settings.showFloatingTimer} onChange={(showFloatingTimer) => updateSettings({ showFloatingTimer })} label="桌面番茄钟浮窗" /></div>
         <div className="setting-row"><div><h3>自动专注后的休息倒计时</h3><p>自动专注结束后，可从系统通知或托盘打开休息页面。</p></div><Toggle checked={settings.forceBreak} onChange={(forceBreak) => updateSettings({ forceBreak })} label="休息倒计时页面" /></div>
@@ -409,6 +419,15 @@ export default function App() {
     showToast(enabled ? '已继续记录本机活动' : '已暂停记录，不会再读取前台应用');
   };
   const openData = () => api.openDataFolder().catch(() => showToast('暂时无法打开文件夹'));
+  const requestPermission = () => {
+    void api.requestActivityPermission().then((next) => {
+      setSnapshot(next);
+      showToast(next.activityPermission.granted ? '辅助功能权限已开启' : '请在系统设置中允许迹刻使用辅助功能，然后重新检查');
+    }).catch(() => showToast('暂时无法检查辅助功能权限'));
+  };
+  const openPermission = () => {
+    void api.openActivityPermissionSettings().catch(() => showToast('暂时无法打开系统设置'));
+  };
   const generateAnalysis = async (kind: AnalysisKind): Promise<AnalysisReport> => {
     try {
       const report = await api.generateAnalysis(kind);
@@ -434,11 +453,11 @@ export default function App() {
           {!snapshot.isDesktop && <span className="preview-badge">界面预览 · 演示数据</span>}
           <div className="privacy-note"><ShieldCheck size={16} /><div><strong>本地优先</strong><span>真实活动日志不会离开此设备</span></div></div>
           <div className="tracking-control"><div><span className={`status-dot ${snapshot.settings.trackingEnabled ? '' : 'off'}`} /><strong>{snapshot.settings.trackingEnabled ? '正在记录' : '记录已暂停'}</strong></div><Toggle checked={snapshot.settings.trackingEnabled} onChange={setTracking} label="活动记录开关" /></div>
-          <div className="sidebar-foot">DAYTRACE FOR WINDOWS <span>v0.0.2</span></div>
+          <div className="sidebar-foot">DAYTRACE FOR DESKTOP <span>v0.0.2</span></div>
         </div>
       </aside>
       <div className="workspace">
-        {page === 'today' && <Dashboard snapshot={snapshot} onAction={timerAction} onOpenData={openData} onToast={showToast} updateSettings={updateSettings} />}
+        {page === 'today' && <Dashboard snapshot={snapshot} onAction={timerAction} onOpenData={openData} onToast={showToast} updateSettings={updateSettings} onRequestPermission={requestPermission} onOpenPermission={openPermission} />}
         {page === 'week' && <WeekPage snapshot={snapshot} />}
         {page === 'analysis' && <AnalysisPage snapshot={snapshot} onGenerate={generateAnalysis} updateSettings={updateSettings} onConfigure={() => setPage('settings')} />}
         {page === 'logs' && <LogsPage snapshot={snapshot} onOpenData={openData} onToast={showToast} />}

@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('daytrace', {
   setTracking: (enabled) => ipcRenderer.invoke('tracking:set', enabled),
   timerAction: (action) => ipcRenderer.invoke('timer:action', action),
   openDataFolder: () => ipcRenderer.invoke('data:open'),
+  requestActivityPermission: () => ipcRenderer.invoke('activity-permission:request'),
+  openActivityPermissionSettings: () => ipcRenderer.invoke('activity-permission:open'),
   hideFloat: () => ipcRenderer.invoke('float:hide'),
   floatControl: (action, value) => ipcRenderer.invoke('float:control', action, value),
   getLlmModels: (config) => ipcRenderer.invoke('llm:models', config),

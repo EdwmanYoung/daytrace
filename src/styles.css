@@ -117,6 +117,13 @@ svg { flex-shrink: 0; stroke-width: 1.75; }
 .text-button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 3px 0; color: var(--blue); font-size: 12px; }
 .text-button:hover { color: var(--blue-hover); }
 
+.permission-card { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 14px; margin-bottom: 20px; padding: 16px 18px; background: var(--blue-soft); border: 1px solid var(--blue-line); border-radius: 12px; }
+.permission-icon { display: grid; place-items: center; width: 36px; height: 36px; color: var(--blue); background: var(--card); border-radius: 50%; }
+.permission-card strong { color: var(--ink); font-size: 13px; font-weight: 600; }
+.permission-card p { margin: 5px 0 0; color: var(--text); font-size: 11px; line-height: 1.6; }
+.permission-actions { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.permission-actions .primary-button { min-height: 34px; padding: 7px 13px; font-size: 12px; }
+
 .stats-strip { display: flex; align-items: center; gap: 32px; margin-bottom: 20px; padding: 18px 4px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .stats-strip > div { display: flex; flex-direction: column; gap: 8px; padding-right: 32px; border-right: 1px solid var(--border); }
 .stats-strip > div:last-child { padding-right: 0; border-right: 0; }
