@@ -13,3 +13,7 @@ NVIDIA Corporation/
 .env
 .env.*
 !.env.example
+.agents/
+.tools/
+.kimi-design/**/*.lock
+.kimi-design/.sync.lock

@@ -1,7 +1,12 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    exclude: ['node_modules/**', 'dist/**', 'release/**', 'release-win/**'],
+    include: [
+      'src/**/*.{test,spec}.{ts,tsx,js,mjs}',
+      'shared/**/*.{test,spec}.{ts,tsx,js,mjs}',
+      'electron/**/*.{test,spec}.{ts,tsx,js,mjs}',
+    ],
+    exclude: [...configDefaults.exclude, '**/.verification/**', 'dist/**', 'release/**', 'release-win/**'],
   },
 });

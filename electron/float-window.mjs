@@ -1,7 +1,7 @@
 const LEGACY_SHADOW_INSET = 12;
 
 export function floatContentSize(collapsed = false) {
-  return collapsed ? { width: 216, height: 48 } : { width: 320, height: 112 };
+  return collapsed ? { width: 216, height: 48 } : { width: 336, height: 140 };
 }
 
 export function defaultFloatBounds(workArea, collapsed = false) {
@@ -35,7 +35,7 @@ export function restoreFloatBounds(saved, displays, collapsed = false) {
 
   const size = floatContentSize(collapsed);
   // Older bounds included transparent padding around the visible timer.
-  const legacyOffset = [floatContentSize(false), floatContentSize(true)].some((content) =>
+  const legacyOffset = [{ width: 320, height: 112 }, floatContentSize(false), floatContentSize(true)].some((content) =>
     bounds.width === content.width + LEGACY_SHADOW_INSET * 2 && bounds.height === content.height + LEGACY_SHADOW_INSET * 2,
   ) ? LEGACY_SHADOW_INSET : 0;
   const restored = { x: Math.round(bounds.x + legacyOffset), y: Math.round(bounds.y + legacyOffset), ...size };

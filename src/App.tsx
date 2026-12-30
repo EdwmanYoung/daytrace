@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Check, ChevronRight,
+  ArrowRight, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Check,
   CircleEllipsis, Clock3, FileText, FolderOpen, Gauge, Leaf, ListFilter,
   MessageCircleMore, Moon, Pause, Play, Plus, RotateCcw, Settings2, ShieldCheck,
   SkipForward, SlidersHorizontal, Sparkles, SquareActivity, TimerReset, X,
@@ -61,11 +61,12 @@ function SectionTitle({ eyebrow, title, action }: { eyebrow: string; title: stri
   );
 }
 
-function TimerPanel({ snapshot, onAction, onOpenData, onToast }: {
+function TimerPanel({ snapshot, onAction, onOpenData, onToast, updateSettings }: {
   snapshot: AppSnapshot;
   onAction: (action: 'start' | 'pause' | 'resume' | 'reset' | 'skip') => void;
   onOpenData: () => void;
   onToast: (message: string) => void;
+  updateSettings: (patch: Partial<Settings>) => void;
 }) {
   const { timer, settings } = snapshot;
   const isBreak = timer.phase !== 'focus';
@@ -113,9 +114,9 @@ function TimerPanel({ snapshot, onAction, onOpenData, onToast }: {
       </section>
 
       <section className="auto-rule">
-        <div className="auto-rule-icon"><Gauge size={19} /></div>
+        <div className="auto-rule-icon"><Gauge size={17} /></div>
         <div><strong>学习时，自动开始</strong><p>连续专注满 {settings.focusThresholdMinutes} 分钟后触发<br />{settings.focusMinutes} 分钟番茄钟</p></div>
-        <span className={`status-dot ${settings.autoPomodoro ? '' : 'off'}`} />
+        <Toggle checked={settings.autoPomodoro} onChange={(autoPomodoro) => updateSettings({ autoPomodoro })} label="学习时自动开始番茄钟" />
       </section>
 
       <section className="local-log-card">
@@ -128,22 +129,16 @@ function TimerPanel({ snapshot, onAction, onOpenData, onToast }: {
   );
 }
 
-function Dashboard({ snapshot, onAction, onOpenData, onToast, onPage }: {
+function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings }: {
   snapshot: AppSnapshot;
   onAction: (action: 'start' | 'pause' | 'resume' | 'reset' | 'skip') => void;
   onOpenData: () => void;
   onToast: (message: string) => void;
-  onPage: (page: Page) => void;
+  updateSettings: (patch: Partial<Settings>) => void;
 }) {
   const [filter, setFilter] = useState<'all' | 'focus'>('all');
   const { today, currentActivity, settings, timer } = snapshot;
   const segments = useMemo(() => filter === 'all' ? today.segments : today.segments.filter((item) => item.isFocus), [today.segments, filter]);
-  const appStats = useMemo(() => {
-    const totals = new Map<string, number>();
-    today.segments.filter((item) => item.category !== 'idle').forEach((item) => totals.set(item.appName, (totals.get(item.appName) || 0) + item.duration));
-    return [...totals.entries()].map(([name, seconds]) => ({ name, seconds })).sort((a, b) => b.seconds - a.seconds).slice(0, 4);
-  }, [today.segments]);
-  const maxAppSeconds = Math.max(...appStats.map((item) => item.seconds), 1);
   const focusElapsed = currentActivity?.focusSince ? Math.floor((Date.now() - new Date(currentActivity.focusSince).getTime()) / 1000) : 0;
   const focusProgress = Math.min(100, focusElapsed / (settings.focusThresholdMinutes * 60) * 100);
 
@@ -200,16 +195,8 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, onPage }: {
             </div>
           </section>
 
-          <section className="apps-section">
-            <SectionTitle eyebrow="DISTRIBUTION" title="时间去哪儿了" action={<button className="text-button" onClick={() => onPage('logs')}>查看每日日志 <ChevronRight size={14} /></button>} />
-            <div className="app-bars">
-              {appStats.map((item) => (
-                <div className="app-bar" key={item.name}><span>{item.name}</span><div><i style={{ width: `${item.seconds / maxAppSeconds * 100}%` }} /></div><strong>{formatDuration(item.seconds)}</strong></div>
-              ))}
-            </div>
-          </section>
         </main>
-        <TimerPanel snapshot={snapshot} onAction={onAction} onOpenData={onOpenData} onToast={onToast} />
+        <TimerPanel snapshot={snapshot} onAction={onAction} onOpenData={onOpenData} onToast={onToast} updateSettings={updateSettings} />
       </div>
     </div>
   );
@@ -278,9 +265,9 @@ function WeekPage({ snapshot }: { snapshot: AppSnapshot }) {
         <div><span>专注率</span><strong>{summary.focusRate}<em>%</em></strong><small>专注占活跃时间</small></div>
         <div><span>完成番茄钟</span><strong>{summary.pomodorosCompleted}<em> 个</em></strong><small>手动与自动合计</small></div>
       </section>
+      <SectionTitle eyebrow="RHYTHM / 01" title="一周节奏" action={<div className="chart-legend"><span><i />专注</span><span><i />其他活动</span></div>} />
       <div className="week-editorial-grid">
         <section className="week-chart-section">
-          <SectionTitle eyebrow="RHYTHM / 01" title="一周节奏" action={<div className="chart-legend"><span><i />专注</span><span><i />其他活动</span></div>} />
           <div className="week-chart">
             {summary.days.map((day) => {
               const date = new Date(`${day.date}T12:00:00`);
@@ -318,7 +305,7 @@ function TagEditor({ title, description, tags, onChange, placeholder }: { title:
     setValue('');
   };
   return (
-    <section className="setting-block">
+    <section className={`setting-block ${title === '专注关键词' ? 'keyword-tags' : ''}`}>
       <div className="setting-description"><h3>{title}</h3><p>{description}</p></div>
       <div className="tag-editor">
         <div className="tags">{tags.map((tag) => <span key={tag}>{tag}<button aria-label={`移除 ${tag}`} onClick={() => onChange(tags.filter((item) => item !== tag))}><X size={12} /></button></span>)}</div>
@@ -447,11 +434,11 @@ export default function App() {
           {!snapshot.isDesktop && <span className="preview-badge">界面预览 · 演示数据</span>}
           <div className="privacy-note"><ShieldCheck size={16} /><div><strong>本地优先</strong><span>真实活动日志不会离开此设备</span></div></div>
           <div className="tracking-control"><div><span className={`status-dot ${snapshot.settings.trackingEnabled ? '' : 'off'}`} /><strong>{snapshot.settings.trackingEnabled ? '正在记录' : '记录已暂停'}</strong></div><Toggle checked={snapshot.settings.trackingEnabled} onChange={setTracking} label="活动记录开关" /></div>
-          <div className="sidebar-foot">DAYTRACE FOR WINDOWS <span>v1.4.1</span></div>
+          <div className="sidebar-foot">DAYTRACE FOR WINDOWS <span>v0.0.2</span></div>
         </div>
       </aside>
       <div className="workspace">
-        {page === 'today' && <Dashboard snapshot={snapshot} onAction={timerAction} onOpenData={openData} onToast={showToast} onPage={setPage} />}
+        {page === 'today' && <Dashboard snapshot={snapshot} onAction={timerAction} onOpenData={openData} onToast={showToast} updateSettings={updateSettings} />}
         {page === 'week' && <WeekPage snapshot={snapshot} />}
         {page === 'analysis' && <AnalysisPage snapshot={snapshot} onGenerate={generateAnalysis} updateSettings={updateSettings} onConfigure={() => setPage('settings')} />}
         {page === 'logs' && <LogsPage snapshot={snapshot} onOpenData={openData} onToast={showToast} />}

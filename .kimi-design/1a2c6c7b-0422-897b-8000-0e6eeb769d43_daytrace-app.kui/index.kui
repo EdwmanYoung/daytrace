@@ -1,0 +1,47 @@
+version: v1
+name: 迹刻 Daytrace
+
+tokens:
+  brand.primary:
+    type: color
+    values: "#2563EB"
+  brand.soft:
+    type: color
+    values: "#EAF0FE"
+  accent.rest:
+    type: color
+    values: "#2FA97C"
+  surface.page:
+    type: color
+    values: "#F5F6F9"
+  surface.card:
+    type: color
+    values: "#FFFFFF"
+  surface.muted:
+    type: color
+    values: "#F2F4F8"
+  border.default:
+    type: color
+    values: "#E7E9F0"
+  text.primary:
+    type: color
+    values: "#17181C"
+  text.secondary:
+    type: color
+    values: "#6B7078"
+  text.tertiary:
+    type: color
+    values: "#9BA0A8"
+
+customFonts:
+  - {
+      family: MiSans,
+      src: "https://statics.kimi.ai/neo-design-static/p-font/MiSans.ttf"
+    }
+  - {
+      family: JetBrains Mono,
+      src: "https://fonts.googleapis.com/css2?family=JetBrains+Mono"
+    }
+
+pages:
+  - pages/app.uipage
