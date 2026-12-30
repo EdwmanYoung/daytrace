@@ -1,13 +1,14 @@
 import * as React from 'react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Check,
+  ArrowRight, ArrowUp, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Check,
   CircleEllipsis, Clock3, FileText, FolderOpen, Gauge, Leaf, ListFilter,
   MessageCircleMore, Moon, Pause, Play, Plus, RotateCcw, Settings2, ShieldCheck,
   SkipForward, SlidersHorizontal, Sparkles, SquareActivity, TimerReset, X, ShieldAlert, ExternalLink,
 } from 'lucide-react';
 import { api } from './lib/api';
 import TitleBar from './TitleBar';
+import DaytraceLogo from './DaytraceLogo';
 import AnalysisPage from './AnalysisPage';
 import LlmSettings from './LlmSettings';
 import { formatDuration } from '../shared/focus.js';
@@ -129,7 +130,7 @@ function TimerPanel({ snapshot, onAction, onOpenData, onToast, updateSettings }:
   );
 }
 
-function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings, onRequestPermission, onOpenPermission }: {
+function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings, onRequestPermission, onOpenPermission, scrollRootRef }: {
   snapshot: AppSnapshot;
   onAction: (action: 'start' | 'pause' | 'resume' | 'reset' | 'skip') => void;
   onOpenData: () => void;
@@ -137,12 +138,32 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings, on
   updateSettings: (patch: Partial<Settings>) => void;
   onRequestPermission: () => void;
   onOpenPermission: () => void;
+  scrollRootRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const [filter, setFilter] = useState<'all' | 'focus'>('all');
+  const [visibleCount, setVisibleCount] = useState(8);
+  const loadMoreRef = useRef<HTMLDivElement>(null);
   const { today, currentActivity, settings, timer } = snapshot;
-  const segments = useMemo(() => filter === 'all' ? today.segments : today.segments.filter((item) => item.isFocus), [today.segments, filter]);
+  const segments = useMemo(() => [...today.segments]
+    .filter((item) => filter === 'all' || item.isFocus)
+    .sort((a, b) => b.start.localeCompare(a.start)), [today.segments, filter]);
+  const visibleSegments = segments.slice(0, visibleCount);
   const focusElapsed = currentActivity?.focusSince ? Math.floor((Date.now() - new Date(currentActivity.focusSince).getTime()) / 1000) : 0;
   const focusProgress = Math.min(100, focusElapsed / (settings.focusThresholdMinutes * 60) * 100);
+
+  useEffect(() => setVisibleCount(8), [today.date, filter]);
+
+  useEffect(() => {
+    const target = loadMoreRef.current;
+    if (!target || visibleCount >= segments.length || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        setVisibleCount((count) => Math.min(count + 8, segments.length));
+      }
+    }, { root: scrollRootRef.current, rootMargin: '180px 0px' });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [scrollRootRef, segments.length, visibleCount]);
 
   return (
     <div className="page dashboard-page">
@@ -193,7 +214,7 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings, on
               action={<div className="filter-tabs"><ListFilter size={14} /><button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>全部</button><button className={filter === 'focus' ? 'active' : ''} onClick={() => setFilter('focus')}>仅专注</button></div>}
             />
             <div className="timeline-list">
-              {segments.map((item) => (
+              {visibleSegments.map((item) => (
                 <article className="timeline-item" key={item.id}>
                   <div className="timeline-time"><strong>{time(item.start)}</strong><span>{time(item.end)}</span></div>
                   <div className={`timeline-marker ${categoryMeta[item.category].className}`}><CategoryIcon category={item.category} /></div>
@@ -203,6 +224,12 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings, on
               ))}
               {!segments.length && <div className="empty-state"><Clock3 size={28} /><strong>还没有{filter === 'focus' ? '专注' : ''}活动</strong><p>活动出现后，会自动排列在这里。</p></div>}
             </div>
+            {segments.length > 0 && (
+              <div className="timeline-feed-footer" ref={loadMoreRef}>
+                <span aria-live="polite">已显示 {visibleSegments.length} / 共 {segments.length} 段</span>
+                {visibleCount < segments.length && <button className="text-button" onClick={() => setVisibleCount((count) => Math.min(count + 8, segments.length))}><Plus size={14} /> 加载更多</button>}
+              </div>
+            )}
           </section>
 
         </main>
@@ -389,6 +416,8 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
   const [page, setPage] = useState<Page>('today');
   const [toast, setToast] = useState<Toast>(null);
+  const [showBackTop, setShowBackTop] = useState(false);
+  const workspaceRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void api.getSnapshot().then(setSnapshot);
@@ -404,6 +433,11 @@ export default function App() {
     const timer = window.setTimeout(() => setToast(null), 2600);
     return () => clearTimeout(timer);
   }, [toast]);
+
+  useEffect(() => {
+    workspaceRef.current?.scrollTo({ top: 0 });
+    setShowBackTop(false);
+  }, [page]);
 
   if (!snapshot) return <div className="app-loading"><Leaf size={28} /><span>迹刻</span><small>正在整理今天…</small></div>;
 
@@ -431,7 +465,7 @@ export default function App() {
   const generateAnalysis = async (kind: AnalysisKind): Promise<AnalysisReport> => {
     try {
       const report = await api.generateAnalysis(kind);
-      showToast(report.source === 'llm' ? `已由 ${report.model} 生成虚拟数据分析` : '已生成本地虚拟数据分析报告');
+      showToast(report.source === 'llm' ? `已由 ${report.model} 生成活动分析报告` : '已生成本地活动分析报告');
       return report;
     } catch (error) {
       showToast(error instanceof Error ? error.message : String(error));
@@ -444,7 +478,7 @@ export default function App() {
       <TitleBar pageLabel={navItems.find((item) => item.id === page)?.label || '迹刻'} isDesktop={snapshot.isDesktop} />
       <aside className="sidebar">
         <button className="brand" onClick={() => setPage('today')} aria-label="迹刻首页">
-          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 23V9M6 16h10M16 6v20M21 10h6M24 6v20M18 23h11" /></svg>
+          <DaytraceLogo />
           <div><strong>迹刻</strong><span>DAYTRACE</span></div>
         </button>
         <div className="sidebar-caption">YOUR TIME, YOUR ART.</div>
@@ -453,17 +487,18 @@ export default function App() {
           {!snapshot.isDesktop && <span className="preview-badge">界面预览 · 演示数据</span>}
           <div className="privacy-note"><ShieldCheck size={16} /><div><strong>本地优先</strong><span>真实活动日志不会离开此设备</span></div></div>
           <div className="tracking-control"><div><span className={`status-dot ${snapshot.settings.trackingEnabled ? '' : 'off'}`} /><strong>{snapshot.settings.trackingEnabled ? '正在记录' : '记录已暂停'}</strong></div><Toggle checked={snapshot.settings.trackingEnabled} onChange={setTracking} label="活动记录开关" /></div>
-          <div className="sidebar-foot">DAYTRACE FOR DESKTOP <span>v0.0.2</span></div>
+          <div className="sidebar-foot">DAYTRACE FOR DESKTOP <span>v{__APP_VERSION__}</span></div>
         </div>
       </aside>
-      <div className="workspace">
-        {page === 'today' && <Dashboard snapshot={snapshot} onAction={timerAction} onOpenData={openData} onToast={showToast} updateSettings={updateSettings} onRequestPermission={requestPermission} onOpenPermission={openPermission} />}
+      <div className="workspace" ref={workspaceRef} onScroll={(event) => setShowBackTop(event.currentTarget.scrollTop > 320)}>
+        {page === 'today' && <Dashboard snapshot={snapshot} onAction={timerAction} onOpenData={openData} onToast={showToast} updateSettings={updateSettings} onRequestPermission={requestPermission} onOpenPermission={openPermission} scrollRootRef={workspaceRef} />}
         {page === 'week' && <WeekPage snapshot={snapshot} />}
         {page === 'analysis' && <AnalysisPage snapshot={snapshot} onGenerate={generateAnalysis} updateSettings={updateSettings} onConfigure={() => setPage('settings')} />}
         {page === 'logs' && <LogsPage snapshot={snapshot} onOpenData={openData} onToast={showToast} />}
         {page === 'rules' && <RulesPage snapshot={snapshot} updateSettings={updateSettings} />}
         {page === 'settings' && <SettingsPage snapshot={snapshot} updateSettings={updateSettings} onOpenData={openData} onToast={showToast} />}
       </div>
+      {showBackTop && <button className="back-to-top" aria-label="回到顶部" title="回到顶部" onClick={() => workspaceRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}><ArrowUp size={16} /><span>回到顶部</span></button>}
       {toast && <div className="toast" key={toast.id}><Check size={16} />{toast.message}</div>}
     </div>
   );

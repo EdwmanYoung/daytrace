@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Eye, Leaf, MoveUpRight } from 'lucide-react';
+import { ArrowUpRight, Eye, MoveUpRight } from 'lucide-react';
 import { api } from './lib/api';
+import DaytraceLogo from './DaytraceLogo';
 import { formatDuration } from '../shared/focus.js';
 import type { TimerSnapshot } from '../shared/types';
 
@@ -37,7 +38,7 @@ export default function ForcedBreak() {
 
   return (
     <main className="break-screen">
-      <header className="break-header"><div className="break-brand"><Leaf size={21} /><strong>迹刻</strong><span>DAYTRACE</span></div><span>REST IS PART OF THE WORK.</span></header>
+      <header className="break-header"><div className="break-brand"><DaytraceLogo /><strong>迹刻</strong><span>DAYTRACE</span></div><span>REST IS PART OF THE WORK.</span></header>
       <div className="break-geometry" aria-hidden="true"><i /><i /><i /></div>
       <section className="break-content">
         <div className="break-index">INTERMISSION / {timer.phase === 'longBreak' ? 'LONG REST' : 'SHORT REST'}</div>

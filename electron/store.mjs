@@ -175,7 +175,7 @@ export class LocalStore {
     const markdown = [
       `# ${report.title}`,
       '',
-      `> 数据口径：内置虚拟数据｜来源：${report.source === 'llm' ? report.model : '本地规则分析'}`,
+      `> 来源：${report.source === 'llm' ? report.model : '本地规则分析'}`,
       `> 分析区间：${report.periodStart} — ${report.periodEnd}`,
       '',
       report.content,

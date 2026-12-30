@@ -17,7 +17,7 @@ beforeAll(async () => {
       if (request.url === '/v1/models') {
         response.end(JSON.stringify({ data: [{ id: 'virtual-beta' }, { id: 'virtual-alpha' }] }));
       } else if (request.url === '/v1/chat/completions') {
-        response.end(JSON.stringify({ model: 'virtual-alpha', choices: [{ message: { content: '## 虚拟分析\n测试报告内容' } }] }));
+        response.end(JSON.stringify({ model: 'virtual-alpha', choices: [{ message: { content: '## 活动分析\n测试报告内容' } }] }));
       } else {
         response.statusCode = 404;
         response.end(JSON.stringify({ error: { message: 'not found' } }));
@@ -38,14 +38,24 @@ describe('OpenAI 兼容接口', () => {
     expect(normalizeOpenAiBaseUrl('example.com/v1/models')).toBe('https://example.com/v1');
   });
 
-  it('获取模型并使用默认模型生成虚拟数据分析', async () => {
+  it('获取模型并使用默认模型与指定随机透镜生成活动分析', async () => {
     const models = await fetchLlmModels({ baseUrl, apiKey: 'test-key' });
     expect(models).toEqual(['virtual-alpha', 'virtual-beta']);
-    const result = await requestLlmAnalysis({ llmBaseUrl: baseUrl, llmApiKey: 'test-key', llmModel: models[0] }, createVirtualAnalysisData('daily', new Date('2026-12-30T09:00:00')));
-    expect(result.content).toContain('虚拟分析');
+    const result = await requestLlmAnalysis(
+      { llmBaseUrl: baseUrl, llmApiKey: 'test-key', llmModel: models[0] },
+      createVirtualAnalysisData('daily', new Date('2026-12-30T09:00:00')),
+      () => 15,
+    );
+    expect(result.content).toContain('活动分析');
+    expect(result.lens).toBe('白塔');
     expect(requests.map((item) => item.url)).toEqual(['/v1/models', '/v1/chat/completions']);
     expect(requests.every((item) => item.authorization === 'Bearer test-key')).toBe(true);
-    expect(requests[1].body).toContain('virtual');
-    expect(requests[1].body).not.toContain('focus.ts —');
+    const requestBody = JSON.parse(requests[1].body);
+    expect(requestBody.temperature).toBe(0.3);
+    expect(requestBody.messages[0].content).toContain('本次只采用“白塔”分析透镜');
+    expect(requestBody.messages[0].content).toContain('每个推理必须标注前提和不确定度');
+    expect(requestBody.messages[0].content).not.toContain('虚拟数据');
+    expect(requestBody.messages[1].content).toContain('请生成昨日活动分析');
+    expect(requestBody.messages[1].content).not.toContain('focus.ts —');
   });
 });

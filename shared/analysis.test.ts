@@ -26,6 +26,8 @@ describe('虚拟活动分析', () => {
     expect(report.dataMode).toBe('virtual');
     expect(report.source).toBe('local');
     expect(report.content).toContain('昨日节奏');
+    expect(report.content).toContain('活动记录显示');
+    expect(report.note).not.toContain('虚拟数据');
   });
 
   it('每周分析覆盖截至昨天的七天', () => {

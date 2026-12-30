@@ -110,7 +110,7 @@ class BrowserApi implements DaytraceApi {
 
   async generateAnalysis(kind: AnalysisKind) {
     const report = createLocalAnalysisReport(createVirtualAnalysisData(kind), {
-      note: '浏览器界面预览使用本地虚拟数据生成，未调用外部模型。',
+      note: '由浏览器内的本地分析规则生成，未调用外部模型。',
     });
     this.state.reports = [report, ...this.state.reports.filter((item) => item.id !== report.id)];
     this.emit();

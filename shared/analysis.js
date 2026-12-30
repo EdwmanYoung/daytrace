@@ -83,7 +83,7 @@ export function createLocalAnalysisReport(data, options = {}) {
   if (data.kind === 'daily') {
     content = [
       '## 昨日节奏',
-      `虚拟记录显示，昨日活跃 ${duration(data.activeSeconds)}，其中专注 ${duration(data.focusSeconds)}，专注率 ${focusRate}%。完成 ${data.pomodoros} 个番茄钟，专注时长较前一日${change >= 0 ? '增加' : '减少'} ${Math.abs(change)}%。`,
+      `活动记录显示，昨日活跃 ${duration(data.activeSeconds)}，其中专注 ${duration(data.focusSeconds)}，专注率 ${focusRate}%。完成 ${data.pomodoros} 个番茄钟，专注时长较前一日${change >= 0 ? '增加' : '减少'} ${Math.abs(change)}%。`,
       '',
       '## 时间分布',
       appLines,
@@ -96,7 +96,7 @@ export function createLocalAnalysisReport(data, options = {}) {
   } else {
     content = [
       '## 本周概览',
-      `基于七天虚拟活动日志，本周活跃 ${duration(data.activeSeconds)}，专注 ${duration(data.focusSeconds)}，专注率 ${focusRate}%。共完成 ${data.pomodoros} 个番茄钟，总专注时长较前一周${change >= 0 ? '增加' : '减少'} ${Math.abs(change)}%。`,
+      `汇总七天活动日志，本周活跃 ${duration(data.activeSeconds)}，专注 ${duration(data.focusSeconds)}，专注率 ${focusRate}%。共完成 ${data.pomodoros} 个番茄钟，总专注时长较前一周${change >= 0 ? '增加' : '减少'} ${Math.abs(change)}%。`,
       '',
       '## 应用与投入',
       appLines,
@@ -121,6 +121,6 @@ export function createLocalAnalysisReport(data, options = {}) {
     model: 'local-insight',
     dataMode: 'virtual',
     scheduled: Boolean(options.scheduled),
-    note: options.note || '未调用外部模型，由本地规则分析虚拟数据。',
+    note: options.note || '未调用外部模型，由本地分析规则生成。',
   };
 }

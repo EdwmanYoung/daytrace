@@ -1,3 +1,5 @@
+import { createAnalysisPrompt, selectAnalysisLens } from './analysis-lenses.mjs';
+
 const REQUEST_TIMEOUT = 20_000;
 const ANALYSIS_TIMEOUT = 60_000;
 
@@ -49,11 +51,13 @@ export async function fetchLlmModels(config) {
   return [...new Set(payload.data.map((item) => String(item?.id || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
-export async function requestLlmAnalysis(settings, data) {
+export async function requestLlmAnalysis(settings, data, randomIndex) {
   const base = normalizeOpenAiBaseUrl(settings.llmBaseUrl);
   const apiKey = String(settings.llmApiKey || '').trim();
   const model = String(settings.llmModel || '').trim();
   if (!apiKey || !model) throw new Error('请先保存 API Key 并选择默认模型');
+  const lens = selectAnalysisLens(randomIndex);
+  const prompt = createAnalysisPrompt(data, lens);
   const payload = await request(`${base}/chat/completions`, {
     method: 'POST',
     headers: headers(apiKey, true),
@@ -61,18 +65,12 @@ export async function requestLlmAnalysis(settings, data) {
       model,
       temperature: 0.3,
       messages: [
-        {
-          role: 'system',
-          content: '你是迹刻 Daytrace 的时间分析助手。只能依据用户提供的虚拟汇总数据写作，不得声称看过真实窗口标题或真实日志。输出简洁、专业、有行动建议的中文 Markdown，包含概览、时间分布、观察与建议；不要输出代码块或隐私免责声明。',
-        },
-        {
-          role: 'user',
-          content: `请生成${data.kind === 'daily' ? '昨日活动分析' : '每周活动日志分析'}。以下全部为内置虚拟数据，仅用于演示：\n${JSON.stringify(data)}`,
-        },
+        { role: 'system', content: prompt.system },
+        { role: 'user', content: prompt.user },
       ],
     }),
   }, ANALYSIS_TIMEOUT);
   const content = payload?.choices?.[0]?.message?.content;
   if (typeof content !== 'string' || !content.trim()) throw new Error('模型未返回有效分析内容');
-  return { content: content.trim(), model: String(payload.model || model) };
+  return { content: content.trim(), model: String(payload.model || model), lens: lens.name };
 }

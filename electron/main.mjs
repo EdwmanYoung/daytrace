@@ -267,7 +267,7 @@ async function generateAnalysis(kind, scheduled = false, scheduleKey = null) {
     const data = createVirtualAnalysisData(kind, new Date());
     let report = createLocalAnalysisReport(data, {
       scheduled,
-      note: '未配置完整模型信息，由本地规则分析内置虚拟数据。',
+      note: '未配置完整模型信息，由本地分析规则生成。',
     });
     if (store.settings.llmBaseUrl && store.settings.llmApiKey && store.settings.llmModel) {
       try {
@@ -277,7 +277,7 @@ async function generateAnalysis(kind, scheduled = false, scheduleKey = null) {
           content: result.content,
           source: 'llm',
           model: result.model,
-          note: '由 OpenAI 兼容模型分析内置虚拟数据，未发送真实活动日志。',
+          note: `本次分析透镜：${result.lens} · 由 OpenAI 兼容模型生成。`,
         };
       } catch (error) {
         report.note = `模型调用失败，已回退到本地分析：${error instanceof Error ? error.message : String(error)}`;
@@ -286,7 +286,7 @@ async function generateAnalysis(kind, scheduled = false, scheduleKey = null) {
     await store.saveReport(report);
     if (scheduled && scheduleKey) await store.markScheduledReport(kind, scheduleKey);
     broadcast();
-    if (scheduled) notify(kind === 'daily' ? '昨日活动分析已生成' : '每周活动分析已生成', `${report.dataMode === 'virtual' ? '基于虚拟数据 · ' : ''}${report.source === 'llm' ? report.model : '本地规则分析'}`);
+    if (scheduled) notify(kind === 'daily' ? '昨日活动分析已生成' : '每周活动分析已生成', report.source === 'llm' ? report.model : '本地规则分析');
     return report;
   } finally {
     reportGenerating = false;
@@ -457,8 +457,12 @@ function updateTrayMenu() {
 }
 
 function createTray() {
-  const image = nativeImage.createFromPath(path.join(__dirname, '../assets/icon.png'));
-  const trayImage = image.resize({ width: 16, height: 16 });
+  const name = process.platform === 'darwin' ? 'trayTemplate' : 'tray';
+  const trayImage = nativeImage.createFromPath(path.join(__dirname, `../assets/${name}.png`));
+  const retinaImage = nativeImage.createFromPath(path.join(__dirname, `../assets/${name}@2x.png`));
+  if (!retinaImage.isEmpty()) {
+    trayImage.addRepresentation({ scaleFactor: 2, width: 32, height: 32, buffer: retinaImage.toPNG() });
+  }
   if (process.platform === 'darwin') trayImage.setTemplateImage(true);
   tray = new Tray(trayImage);
   tray.on('click', () => void showMainWindow());

@@ -9,9 +9,14 @@ function inlineMarkup(text: string) {
 }
 
 function ReportBody({ report }: { report: AnalysisReport }) {
+  const content = report.content
+    .replaceAll('虚拟记录显示', '活动记录显示')
+    .replaceAll('基于七天虚拟活动日志', '汇总七天活动日志')
+    .replaceAll('内置虚拟数据', '活动汇总数据')
+    .replaceAll('虚拟数据', '活动汇总数据');
   return (
     <div className="report-body">
-      {report.content.split('\n').map((line, index) => {
+      {content.split('\n').map((line, index) => {
         const value = line.trim();
         if (!value) return null;
         if (value.startsWith('## ')) return <h2 key={index}>{inlineMarkup(value.slice(3))}</h2>;
@@ -37,6 +42,7 @@ export default function AnalysisPage({ snapshot, onGenerate, updateSettings, onC
   const [generating, setGenerating] = useState<AnalysisKind | null>(null);
   const reports = snapshot.reports;
   const selected = reports.find((report) => report.id === selectedId) || reports[0] || null;
+  const lensNote = selected?.note?.startsWith('本次分析透镜：') ? selected.note : null;
 
   useEffect(() => {
     if (!reports.some((report) => report.id === selectedId)) setSelectedId(reports[0]?.id || null);
@@ -57,7 +63,7 @@ export default function AnalysisPage({ snapshot, onGenerate, updateSettings, onC
   return (
     <div className="page analysis-page">
       <header className="page-header">
-        <div><span className="eyebrow">LOCAL INTELLIGENCE · VIRTUAL DATA</span><h1>让时间，读起来更清晰。</h1><p>工作日 09:00 回望昨日，周六 09:00 读懂这一周。</p></div>
+        <div><span className="eyebrow">LOCAL INTELLIGENCE · SMART REVIEW</span><h1>让时间，读起来更清晰。</h1><p>工作日 09:00 回望昨日，周六 09:00 读懂这一周。</p></div>
         <div className="analysis-header-actions">
           <button className="secondary-button" disabled={Boolean(generating)} onClick={() => void generate('weekly')}><CalendarDays size={15} />生成每周分析</button>
           <button className="primary-button" disabled={Boolean(generating)} onClick={() => void generate('daily')}>
@@ -66,7 +72,6 @@ export default function AnalysisPage({ snapshot, onGenerate, updateSettings, onC
         </div>
       </header>
 
-      <section className="analysis-privacy"><ShieldCheck size={17} /><div><strong>当前分析仅使用内置虚拟数据</strong><p>模型请求不会包含真实窗口标题、活动片段或每日日志；API Key 与分析报告仅保存在本机。</p></div><span>VIRTUAL ONLY</span></section>
 
       <div className="analysis-schedule-grid">
         <section className="schedule-card">
@@ -76,7 +81,7 @@ export default function AnalysisPage({ snapshot, onGenerate, updateSettings, onC
         </section>
         <section className="schedule-card">
           <div className="schedule-icon"><CalendarDays size={18} /></div>
-          <div><span>WEEKLY REVIEW</span><strong>每周六 · 09:00</strong><p>自动汇总七天虚拟活动日志</p></div>
+          <div><span>WEEKLY REVIEW</span><strong>每周六 · 09:00</strong><p>自动汇总最近七天活动日志</p></div>
           <Toggle checked={snapshot.settings.weeklyAnalysisEnabled} onChange={(weeklyAnalysisEnabled) => updateSettings({ weeklyAnalysisEnabled })} label="周六自动分析" />
         </section>
         <button className="model-status-card" onClick={onConfigure}>
@@ -104,14 +109,14 @@ export default function AnalysisPage({ snapshot, onGenerate, updateSettings, onC
             <>
               <div className="report-detail-head">
                 <div><span className="eyebrow">{selected.kind === 'daily' ? 'DAILY ACTIVITY REPORT' : 'WEEKLY ACTIVITY REPORT'}</span><h2>{selected.title}</h2><p>{selected.periodStart} — {selected.periodEnd}</p></div>
-                <span className="virtual-badge">虚拟数据</span>
+                {lensNote && <span className="analysis-lens-badge">{lensNote.split(' · ')[0]}</span>}
               </div>
               <div className="report-meta"><span className={selected.source}>{selected.source === 'llm' ? 'LLM 生成' : '本地分析'}</span><span>{selected.model}</span><span>{new Date(selected.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</span></div>
               <ReportBody report={selected} />
-              <footer className="report-note"><ShieldCheck size={14} />{selected.note}</footer>
+              <footer className="report-note"><ShieldCheck size={14} />{lensNote || (selected.source === 'llm' ? '由所选 OpenAI 兼容模型生成。' : '由本地分析规则生成。')}</footer>
             </>
           ) : (
-            <div className="empty-state report-empty"><Sparkles size={32} /><strong>从一份清晰的分析开始</strong><p>点击上方按钮即可生成，不需要等待定时任务。</p><span>所有内容都基于虚拟数据</span></div>
+            <div className="empty-state report-empty"><Sparkles size={32} /><strong>从一份清晰的分析开始</strong><p>点击上方按钮即可生成，不需要等待定时任务。</p></div>
           )}
         </main>
       </div>

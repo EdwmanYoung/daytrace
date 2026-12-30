@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Maximize2, Minimize2, Minus, X } from 'lucide-react';
 import { api } from './lib/api';
+import DaytraceLogo from './DaytraceLogo';
 
 export default function TitleBar({ pageLabel, isDesktop }: { pageLabel: string; isDesktop: boolean }) {
   const [maximized, setMaximized] = useState(false);
@@ -20,7 +21,7 @@ export default function TitleBar({ pageLabel, isDesktop }: { pageLabel: string; 
       if (!(event.target as HTMLElement).closest('button')) void control('maximize');
     }}>
       <div className="titlebar-product">
-        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 23V9M6 16h10M16 6v20M21 10h6M24 6v20M18 23h11" /></svg>
+        <DaytraceLogo />
         <strong>迹刻</strong><span>DAYTRACE</span>
       </div>
       <div className="titlebar-context">
