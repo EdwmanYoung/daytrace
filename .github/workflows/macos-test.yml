@@ -44,7 +44,10 @@ jobs:
         run: npm test
 
       - name: Compile native collector
+        timeout-minutes: 3
         run: |
+          xcrun --find swiftc
+          swiftc --version
           node scripts/build-foreground-collector.cjs
           test -x electron/macos-activity
 

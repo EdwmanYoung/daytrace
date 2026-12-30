@@ -19,7 +19,7 @@ if (process.platform === 'win32') {
 } else if (process.platform === 'darwin') {
   const electronDir = path.join(__dirname, '../electron');
   execFileSync('swiftc', [
-    '-O',
+    '-Onone',
     '-o', path.join(electronDir, 'macos-activity'),
     path.join(electronDir, 'macos-activity.swift'),
   ], { stdio: 'inherit' });
