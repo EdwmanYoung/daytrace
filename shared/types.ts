@@ -1,0 +1,139 @@
+export type ActivityCategory = 'learning' | 'work' | 'communication' | 'entertainment' | 'other' | 'idle';
+export type TimerStatus = 'idle' | 'running' | 'paused';
+export type TimerPhase = 'focus' | 'shortBreak' | 'longBreak';
+
+export interface ActivitySegment {
+  id: string;
+  appName: string;
+  processName: string;
+  title: string;
+  start: string;
+  end: string;
+  duration: number;
+  category: ActivityCategory;
+  isFocus: boolean;
+}
+
+export interface PomodoroRecord {
+  id: string;
+  start: string;
+  end: string;
+  minutes: number;
+  trigger: 'auto' | 'manual';
+}
+
+export interface DayLog {
+  date: string;
+  segments: ActivitySegment[];
+  pomodoros: PomodoroRecord[];
+  totalActiveSeconds: number;
+  totalFocusSeconds: number;
+  generatedAt: string;
+}
+
+export type AnalysisKind = 'daily' | 'weekly';
+
+export interface AnalysisReport {
+  id: string;
+  kind: AnalysisKind;
+  periodStart: string;
+  periodEnd: string;
+  title: string;
+  content: string;
+  createdAt: string;
+  source: 'llm' | 'local';
+  model: string;
+  dataMode: 'virtual';
+  scheduled: boolean;
+  note: string;
+}
+
+export interface LlmConnection {
+  baseUrl: string;
+  apiKey: string;
+}
+
+export interface Settings {
+  trackingEnabled: boolean;
+  autoPomodoro: boolean;
+  focusThresholdMinutes: number;
+  focusMinutes: number;
+  shortBreakMinutes: number;
+  longBreakMinutes: number;
+  cyclesBeforeLongBreak: number;
+  launchOnStartup: boolean;
+  showNotifications: boolean;
+  showFloatingTimer: boolean;
+  floatAlwaysOnTop: boolean;
+  floatLocked: boolean;
+  floatCollapsed: boolean;
+  forceBreak: boolean;
+  dailyAnalysisEnabled: boolean;
+  weeklyAnalysisEnabled: boolean;
+  llmBaseUrl: string;
+  llmApiKey: string;
+  llmModel: string;
+  learningApps: string[];
+  focusKeywords: string[];
+}
+
+export interface TimerState {
+  status: TimerStatus;
+  phase: TimerPhase;
+  remainingSeconds: number;
+  totalSeconds: number;
+  completedCycles: number;
+  autoStarted: boolean;
+  startedAt: string | null;
+}
+
+export interface CurrentActivity {
+  appName: string;
+  processName: string;
+  title: string;
+  category: ActivityCategory;
+  isFocus: boolean;
+  focusSince: string | null;
+}
+
+export interface LogSummary {
+  date: string;
+  totalActiveSeconds: number;
+  totalFocusSeconds: number;
+  pomodorosCompleted: number;
+  segmentCount: number;
+}
+
+export interface AppSnapshot {
+  settings: Settings;
+  today: DayLog;
+  timer: TimerState;
+  currentActivity: CurrentActivity | null;
+  logs: LogSummary[];
+  reports: AnalysisReport[];
+  dataPath: string;
+  isDesktop: boolean;
+}
+
+export type FloatWindowControl = 'pin' | 'lock' | 'collapse' | 'expand' | 'toggle-collapse' | 'reset-position' | 'menu' | 'drag-start' | 'drag-end';
+
+export interface DaytraceApi {
+  getSnapshot(): Promise<AppSnapshot>;
+  getLog(date: string): Promise<DayLog>;
+  updateSettings(patch: Partial<Settings>): Promise<AppSnapshot>;
+  setTracking(enabled: boolean): Promise<AppSnapshot>;
+  timerAction(action: 'start' | 'pause' | 'resume' | 'reset' | 'skip'): Promise<AppSnapshot>;
+  openDataFolder(): Promise<void>;
+  hideFloat(): Promise<void>;
+  floatControl(action: FloatWindowControl): Promise<void>;
+  getLlmModels(config: LlmConnection): Promise<string[]>;
+  generateAnalysis(kind: AnalysisKind): Promise<AnalysisReport>;
+  windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<boolean | void>;
+  onSnapshot(callback: (snapshot: AppSnapshot) => void): () => void;
+}
+
+declare global {
+  interface Window {
+    daytrace?: DaytraceApi;
+  }
+}

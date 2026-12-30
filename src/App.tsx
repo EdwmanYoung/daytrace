@@ -1,0 +1,449 @@
+import * as React from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRight, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Check, ChevronRight,
+  CircleEllipsis, Clock3, FileText, FolderOpen, Gauge, Leaf, ListFilter,
+  MessageCircleMore, Moon, Pause, Play, Plus, RotateCcw, Settings2, ShieldCheck,
+  SkipForward, SlidersHorizontal, Sparkles, SquareActivity, TimerReset, X,
+} from 'lucide-react';
+import { api } from './lib/api';
+import TitleBar from './TitleBar';
+import AnalysisPage from './AnalysisPage';
+import LlmSettings from './LlmSettings';
+import { formatDuration } from '../shared/focus.js';
+import { createWeeklySummary } from '../shared/week.js';
+import type { WeeklySummary } from '../shared/week.js';
+import type { ActivityCategory, AnalysisKind, AnalysisReport, AppSnapshot, DayLog, Settings } from '../shared/types';
+
+type Page = 'today' | 'week' | 'analysis' | 'logs' | 'rules' | 'settings';
+type Toast = { id: number; message: string } | null;
+
+const categoryMeta: Record<ActivityCategory, { label: string; className: string }> = {
+  learning: { label: '学习', className: 'learning' },
+  work: { label: '工作', className: 'work' },
+  communication: { label: '沟通', className: 'communication' },
+  entertainment: { label: '娱乐', className: 'entertainment' },
+  other: { label: '其他', className: 'other' },
+  idle: { label: '空闲', className: 'idle' },
+};
+
+function time(value: string) {
+  return new Date(value).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function fullDate(date: string) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
+}
+
+function CategoryIcon({ category, size = 17 }: { category: ActivityCategory; size?: number }) {
+  if (category === 'learning') return <BookOpen size={size} />;
+  if (category === 'work') return <BriefcaseBusiness size={size} />;
+  if (category === 'communication') return <MessageCircleMore size={size} />;
+  if (category === 'idle') return <Moon size={size} />;
+  if (category === 'entertainment') return <Play size={size} />;
+  return <CircleEllipsis size={size} />;
+}
+
+function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (value: boolean) => void; label: string }) {
+  return (
+    <button className={`toggle ${checked ? 'is-on' : ''}`} role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}>
+      <span />
+    </button>
+  );
+}
+
+function SectionTitle({ eyebrow, title, action }: { eyebrow: string; title: string; action?: React.ReactNode }) {
+  return (
+    <div className="section-title">
+      <div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2></div>
+      {action}
+    </div>
+  );
+}
+
+function TimerPanel({ snapshot, onAction, onOpenData, onToast }: {
+  snapshot: AppSnapshot;
+  onAction: (action: 'start' | 'pause' | 'resume' | 'reset' | 'skip') => void;
+  onOpenData: () => void;
+  onToast: (message: string) => void;
+}) {
+  const { timer, settings } = snapshot;
+  const isBreak = timer.phase !== 'focus';
+  const progress = timer.totalSeconds ? 1 - timer.remainingSeconds / timer.totalSeconds : 0;
+  const radius = 105;
+  const circumference = 2 * Math.PI * radius;
+  const primaryAction = timer.status === 'running' ? 'pause' : timer.status === 'paused' ? 'resume' : 'start';
+  const phaseLabel = timer.phase === 'focus' ? '专注时间' : timer.phase === 'longBreak' ? '长休息' : '短休息';
+
+  return (
+    <aside className="right-column">
+      <section className={`timer-panel ${isBreak ? 'break' : ''}`}>
+        <div className="timer-heading">
+          <div><span className="eyebrow">POMODORO</span><h2>番茄钟</h2></div>
+          {timer.autoStarted && timer.status !== 'idle' && <span className="auto-badge"><Sparkles size={12} /> 自动启动</span>}
+        </div>
+        <div className="timer-orbit">
+          <svg viewBox="0 0 240 240" aria-label={`剩余 ${formatDuration(timer.remainingSeconds, true)}`}>
+            <circle className="orbit-track" cx="120" cy="120" r={radius} />
+            <circle
+              className="orbit-progress" cx="120" cy="120" r={radius}
+              strokeDasharray={circumference} strokeDashoffset={circumference * (1 - progress)}
+            />
+          </svg>
+          <div className="timer-readout">
+            <span>{phaseLabel}</span>
+            <strong>{formatDuration(timer.remainingSeconds, true)}</strong>
+            <small>{timer.status === 'running' ? (isBreak ? '放慢一点，恢复精力' : '一次，只做好一件事') : timer.status === 'paused' ? '已暂停' : '准备好就开始'}</small>
+          </div>
+        </div>
+        <div className="timer-controls">
+          <button className="icon-button" title="重置" aria-label="重置番茄钟" onClick={() => onAction('reset')}><RotateCcw size={18} /></button>
+          <button className="timer-primary" onClick={() => onAction(primaryAction)}>
+            {primaryAction === 'pause' ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" />}
+            {primaryAction === 'pause' ? '暂停' : primaryAction === 'resume' ? '继续' : '开始专注'}
+          </button>
+          <button className="icon-button" title="跳过本阶段" aria-label="跳过本阶段" onClick={() => onAction('skip')}><SkipForward size={18} /></button>
+        </div>
+        <div className="cycle-dots" aria-label={`本轮已完成 ${timer.completedCycles % settings.cyclesBeforeLongBreak} 个番茄钟`}>
+          {Array.from({ length: settings.cyclesBeforeLongBreak }, (_, index) => (
+            <span key={index} className={index < timer.completedCycles % settings.cyclesBeforeLongBreak ? 'done' : ''} />
+          ))}
+          <small>{timer.completedCycles} 个累计专注</small>
+        </div>
+      </section>
+
+      <section className="auto-rule">
+        <div className="auto-rule-icon"><Gauge size={19} /></div>
+        <div><strong>学习时，自动开始</strong><p>连续专注满 {settings.focusThresholdMinutes} 分钟后触发<br />{settings.focusMinutes} 分钟番茄钟</p></div>
+        <span className={`status-dot ${settings.autoPomodoro ? '' : 'off'}`} />
+      </section>
+
+      <section className="local-log-card">
+        <div className="local-log-top"><FileText size={18} /><span>今日活动日志</span><ShieldCheck size={16} /></div>
+        <strong>{snapshot.today.date}.md</strong>
+        <p>已自动保存 · 仅保存在此设备</p>
+        <button className="text-button" onClick={snapshot.isDesktop ? onOpenData : () => onToast('桌面版可打开本地日志文件夹')}>打开日志文件夹 <ArrowRight size={14} /></button>
+      </section>
+    </aside>
+  );
+}
+
+function Dashboard({ snapshot, onAction, onOpenData, onToast, onPage }: {
+  snapshot: AppSnapshot;
+  onAction: (action: 'start' | 'pause' | 'resume' | 'reset' | 'skip') => void;
+  onOpenData: () => void;
+  onToast: (message: string) => void;
+  onPage: (page: Page) => void;
+}) {
+  const [filter, setFilter] = useState<'all' | 'focus'>('all');
+  const { today, currentActivity, settings, timer } = snapshot;
+  const segments = today.segments.filter((item) => filter === 'all' || item.isFocus);
+  const appStats = useMemo(() => {
+    const totals = new Map<string, number>();
+    today.segments.filter((item) => item.category !== 'idle').forEach((item) => totals.set(item.appName, (totals.get(item.appName) || 0) + item.duration));
+    return [...totals.entries()].map(([name, seconds]) => ({ name, seconds })).sort((a, b) => b.seconds - a.seconds).slice(0, 4);
+  }, [today.segments]);
+  const maxAppSeconds = Math.max(...appStats.map((item) => item.seconds), 1);
+  const focusElapsed = currentActivity?.focusSince ? Math.floor((Date.now() - new Date(currentActivity.focusSince).getTime()) / 1000) : 0;
+  const focusProgress = Math.min(100, focusElapsed / (settings.focusThresholdMinutes * 60) * 100);
+
+  return (
+    <div className="page dashboard-page">
+      <header className="page-header">
+        <div><span className="eyebrow">TODAY · 今日</span><h1>今天，保持自己的节奏。</h1><p>{fullDate(today.date)}，你的时间都清晰地留在本地。</p></div>
+        <button className="primary-button" onClick={() => onAction(timer.status === 'running' ? 'pause' : timer.status === 'paused' ? 'resume' : 'start')}>
+          {timer.status === 'running' ? <Pause size={16} /> : <Play size={16} fill="currentColor" />}
+          {timer.status === 'running' ? '暂停专注' : timer.status === 'paused' ? '继续专注' : '立即专注'}
+        </button>
+      </header>
+
+      <section className="stats-strip">
+        <div><span>今日活跃</span><strong>{formatDuration(today.totalActiveSeconds)}</strong><small><SquareActivity size={13} /> {today.segments.length} 段活动</small></div>
+        <div><span>专注时间</span><strong>{formatDuration(today.totalFocusSeconds)}</strong><small><Leaf size={13} /> 占活跃时间 {today.totalActiveSeconds ? Math.round(today.totalFocusSeconds / today.totalActiveSeconds * 100) : 0}%</small></div>
+        <div><span>完成番茄钟</span><strong>{today.pomodoros.length}<em> 个</em></strong><small><Check size={13} /> 累计 {today.pomodoros.reduce((sum, item) => sum + item.minutes, 0)} 分钟</small></div>
+      </section>
+
+      <div className="dashboard-grid">
+        <main className="main-column">
+          <section className={`now-playing ${currentActivity?.isFocus ? 'focus' : ''}`}>
+            <div className="now-symbol">{currentActivity ? <CategoryIcon category={currentActivity.category} size={21} /> : <Pause size={20} />}</div>
+            <div className="now-copy">
+              <span>{currentActivity ? (currentActivity.isFocus ? '正在进入心流' : '当前活动') : '活动记录已暂停'}</span>
+              <strong>{currentActivity?.appName || '准备好后，继续记录今天'}</strong>
+              <p>{currentActivity?.title || '开启记录后，迹刻才会读取前台应用。'}</p>
+              {currentActivity?.isFocus && settings.autoPomodoro && (
+                <div className="focus-threshold"><i style={{ width: `${timer.autoStarted ? 100 : focusProgress}%` }} /></div>
+              )}
+            </div>
+            <div className="now-state">
+              <span className={`status-dot ${settings.trackingEnabled ? '' : 'off'}`} />
+              {currentActivity?.isFocus && timer.autoStarted && timer.status !== 'idle' ? '番茄钟运行中' : settings.trackingEnabled ? '正在记录' : '已暂停'}
+            </div>
+          </section>
+
+          <section className="timeline-section">
+            <SectionTitle
+              eyebrow="ACTIVITY LOG"
+              title="活动时间线"
+              action={<div className="filter-tabs"><ListFilter size={14} /><button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>全部</button><button className={filter === 'focus' ? 'active' : ''} onClick={() => setFilter('focus')}>仅专注</button></div>}
+            />
+            <div className="timeline-list">
+              {segments.map((item) => (
+                <article className="timeline-item" key={item.id}>
+                  <div className="timeline-time"><strong>{time(item.start)}</strong><span>{time(item.end)}</span></div>
+                  <div className={`timeline-marker ${categoryMeta[item.category].className}`}><CategoryIcon category={item.category} /></div>
+                  <div className="timeline-copy"><strong>{item.appName}{item.isFocus && <span className="focus-label">专注</span>}</strong><p title={item.title}>{item.title}</p></div>
+                  <div className="timeline-duration"><span>{categoryMeta[item.category].label}</span><strong>{formatDuration(item.duration)}</strong></div>
+                </article>
+              ))}
+              {!segments.length && <div className="empty-state"><Clock3 size={28} /><strong>还没有{filter === 'focus' ? '专注' : ''}活动</strong><p>活动出现后，会自动排列在这里。</p></div>}
+            </div>
+          </section>
+
+          <section className="apps-section">
+            <SectionTitle eyebrow="DISTRIBUTION" title="时间去哪儿了" action={<button className="text-button" onClick={() => onPage('logs')}>查看每日日志 <ChevronRight size={14} /></button>} />
+            <div className="app-bars">
+              {appStats.map((item) => (
+                <div className="app-bar" key={item.name}><span>{item.name}</span><div><i style={{ width: `${item.seconds / maxAppSeconds * 100}%` }} /></div><strong>{formatDuration(item.seconds)}</strong></div>
+              ))}
+            </div>
+          </section>
+        </main>
+        <TimerPanel snapshot={snapshot} onAction={onAction} onOpenData={onOpenData} onToast={onToast} />
+      </div>
+    </div>
+  );
+}
+
+function LogsPage({ snapshot, onOpenData, onToast }: { snapshot: AppSnapshot; onOpenData: () => void; onToast: (message: string) => void }) {
+  const [selectedDate, setSelectedDate] = useState(snapshot.today.date);
+  const [log, setLog] = useState<DayLog>(snapshot.today);
+  useEffect(() => { api.getLog(selectedDate).then(setLog); }, [selectedDate, snapshot.today.date, snapshot.today.generatedAt]);
+  return (
+    <div className="page logs-page">
+      <header className="page-header"><div><span className="eyebrow">DAILY ARCHIVE</span><h1>每一天，都有迹可循。</h1><p>每天一份活动日志，无需注册，也不会上传。</p></div><button className="secondary-button" onClick={snapshot.isDesktop ? onOpenData : () => onToast('桌面版可打开本地日志文件夹')}><FolderOpen size={16} /> 打开日志文件夹</button></header>
+      <div className="logs-layout">
+        <aside className="date-list">
+          <span className="eyebrow">最近记录</span>
+          {snapshot.logs.map((item, index) => (
+            <button key={item.date} className={selectedDate === item.date ? 'active' : ''} onClick={() => setSelectedDate(item.date)}>
+              <span>{index === 0 ? '今天' : fullDate(item.date)}</span><strong>{item.date.slice(5).replace('-', ' / ')}</strong><small>{formatDuration(item.totalActiveSeconds)} · {item.pomodorosCompleted} 个番茄钟</small>
+            </button>
+          ))}
+        </aside>
+        <main className="log-detail">
+          <SectionTitle eyebrow={log.date} title={fullDate(log.date)} action={<span className="file-pill"><FileText size={14} /> {log.date}.md</span>} />
+          <section className="log-summary"><div><span>活跃</span><strong>{formatDuration(log.totalActiveSeconds)}</strong></div><div><span>专注</span><strong>{formatDuration(log.totalFocusSeconds)}</strong></div><div><span>番茄钟</span><strong>{log.pomodoros.length} 个</strong></div></section>
+          <div className="log-table-header"><span>时间 / 应用</span><span>分类</span><span>时长</span></div>
+          {log.segments.map((item) => <div className="log-table-row" key={item.id}><div><strong>{time(item.start)} — {time(item.end)} · {item.appName}</strong><p>{item.title}</p></div><span className={`category-text ${categoryMeta[item.category].className}`}>{categoryMeta[item.category].label}</span><strong>{formatDuration(item.duration)}</strong></div>)}
+          {!log.segments.length && <div className="empty-state archive-empty"><FileText size={30} /><strong>这一天的日志已归档</strong><p>{snapshot.isDesktop ? '当天没有记录活动片段。' : '历史日志的完整片段由 Windows 桌面版保存在本机。'}</p></div>}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function WeekPage({ snapshot }: { snapshot: AppSnapshot }) {
+  const [summary, setSummary] = useState<WeeklySummary | null>(null);
+  const dates = snapshot.logs.slice(0, 7).map((item) => item.date);
+  const refreshKey = `${snapshot.today.date}:${snapshot.today.totalActiveSeconds}:${snapshot.today.totalFocusSeconds}:${snapshot.today.pomodoros.length}`;
+  useEffect(() => {
+    let active = true;
+    void Promise.all(dates.map((date) => api.getLog(date))).then((days) => {
+      if (active) setSummary(createWeeklySummary(days, new Date(`${snapshot.today.date}T12:00:00`)));
+    });
+    return () => { active = false; };
+  }, [dates.join(','), refreshKey]);
+
+  if (!summary) return <div className="app-loading"><ChartNoAxesColumnIncreasing size={28} /><span>正在汇总这一周…</span></div>;
+  const maxSeconds = Math.max(...summary.days.map((day) => day.totalActiveSeconds), 1);
+  const maxAppSeconds = Math.max(...summary.apps.map((app) => app.seconds), 1);
+  return (
+    <div className="page week-page">
+      <header className="page-header"><div><span className="eyebrow">WEEKLY REVIEW · 最近 7 天</span><h1>把七天，看成一幅作品。</h1><p>{summary.startDate} — {summary.endDate}，由本机每日活动日志自动汇总。</p></div><span className="week-edition">VOL. 07<br /><small>LOCAL ARCHIVE</small></span></header>
+      <section className="week-stats">
+        <div><span>本周活跃</span><strong>{formatDuration(summary.totalActiveSeconds)}</strong><small>七天累计活动</small></div>
+        <div><span>本周专注</span><strong>{formatDuration(summary.totalFocusSeconds)}</strong><small>学习与心流时间</small></div>
+        <div><span>专注率</span><strong>{summary.focusRate}<em>%</em></strong><small>专注占活跃时间</small></div>
+        <div><span>完成番茄钟</span><strong>{summary.pomodorosCompleted}<em> 个</em></strong><small>手动与自动合计</small></div>
+      </section>
+      <div className="week-editorial-grid">
+        <section className="week-chart-section">
+          <SectionTitle eyebrow="RHYTHM / 01" title="一周节奏" action={<div className="chart-legend"><span><i />专注</span><span><i />其他活动</span></div>} />
+          <div className="week-chart">
+            {summary.days.map((day) => {
+              const date = new Date(`${day.date}T12:00:00`);
+              const isToday = day.date === snapshot.today.date;
+              return <div className={`week-day ${isToday ? 'today' : ''}`} key={day.date} title={`${day.date}：活跃 ${formatDuration(day.totalActiveSeconds)}，专注 ${formatDuration(day.totalFocusSeconds)}`}>
+                <span className="week-value">{day.totalActiveSeconds ? `${Math.round(day.totalActiveSeconds / 360) / 10}h` : '—'}</span>
+                <div className="week-bar-track"><i className="week-active-bar" style={{ height: `${day.totalActiveSeconds / maxSeconds * 100}%` }} /><i className="week-focus-bar" style={{ height: `${day.totalFocusSeconds / maxSeconds * 100}%` }} /></div>
+                <strong>{date.toLocaleDateString('zh-CN', { weekday: 'short' })}</strong><small>{day.date.slice(5).replace('-', '.')}</small>
+              </div>;
+            })}
+          </div>
+        </section>
+        <aside className="week-best">
+          <span className="eyebrow">PEAK DAY / 02</span><p>最专注的一天</p>
+          {summary.bestDate ? <><strong>{summary.bestDate.slice(8)}</strong><h3>{new Date(`${summary.bestDate}T12:00:00`).toLocaleDateString('zh-CN', { month: 'long', weekday: 'long' })}</h3><div><span>当日专注</span><b>{formatDuration(summary.days.find((day) => day.date === summary.bestDate)?.totalFocusSeconds || 0)}</b></div></> : <><strong>—</strong><h3>等待第一段记录</h3></>}
+          <span className="week-best-note">不求每天相同，<br />只留住真实的节奏。</span>
+        </aside>
+      </div>
+      <section className="week-apps">
+        <SectionTitle eyebrow="TOP APPLICATIONS / 03" title="这一周，时间去了哪里" />
+        <div className="week-app-list">
+          {summary.apps.map((app, index) => <div className="week-app-row" key={app.name}><span>{String(index + 1).padStart(2, '0')}</span><strong>{app.name}</strong><div><i style={{ width: `${app.seconds / maxAppSeconds * 100}%` }} /></div><b>{formatDuration(app.seconds)}</b></div>)}
+          {!summary.apps.length && <div className="empty-state"><ChartNoAxesColumnIncreasing size={28} /><strong>还没有可汇总的活动</strong><p>开始记录后，这里会出现你的每周节奏。</p></div>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function TagEditor({ title, description, tags, onChange, placeholder }: { title: string; description: string; tags: string[]; onChange: (tags: string[]) => void; placeholder: string }) {
+  const [value, setValue] = useState('');
+  const add = () => {
+    const tag = value.trim();
+    if (tag && !tags.includes(tag)) onChange([...tags, tag]);
+    setValue('');
+  };
+  return (
+    <section className="setting-block">
+      <div className="setting-description"><h3>{title}</h3><p>{description}</p></div>
+      <div className="tag-editor">
+        <div className="tags">{tags.map((tag) => <span key={tag}>{tag}<button aria-label={`移除 ${tag}`} onClick={() => onChange(tags.filter((item) => item !== tag))}><X size={12} /></button></span>)}</div>
+        <div className="tag-input"><input value={value} placeholder={placeholder} onChange={(event) => setValue(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') add(); }} /><button onClick={add} disabled={!value.trim()}><Plus size={15} /> 添加</button></div>
+      </div>
+    </section>
+  );
+}
+
+function RulesPage({ snapshot, updateSettings }: { snapshot: AppSnapshot; updateSettings: (patch: Partial<Settings>) => void }) {
+  const { settings } = snapshot;
+  return (
+    <div className="page settings-page">
+      <header className="page-header"><div><span className="eyebrow">FOCUS RULES</span><h1>让专注，自然发生。</h1><p>规则只在设备本地匹配，命中后自动启动番茄钟。</p></div><span className="header-status"><span className={`status-dot ${settings.autoPomodoro ? '' : 'off'}`} />{settings.autoPomodoro ? '自动触发已开启' : '自动触发已关闭'}</span></header>
+      <section className="settings-group">
+        <div className="settings-group-heading"><SlidersHorizontal size={19} /><div><h2>自动专注</h2><p>设置何时进入番茄钟</p></div></div>
+        <div className="setting-row"><div><h3>检测到时自动启动</h3><p>连续学习达到阈值后启动；离开学习状态后重新布防。</p></div><Toggle checked={settings.autoPomodoro} onChange={(autoPomodoro) => updateSettings({ autoPomodoro })} label="自动启动番茄钟" /></div>
+        <div className="setting-row slider-row"><div><h3>专注识别阈值</h3><p>避免短暂切换窗口就打断你的节奏。</p></div><div className="range-control"><input type="range" min="1" max="15" value={settings.focusThresholdMinutes} onChange={(event) => updateSettings({ focusThresholdMinutes: Number(event.target.value) })} /><strong>{settings.focusThresholdMinutes} 分钟</strong></div></div>
+      </section>
+      <section className="settings-group">
+        <div className="settings-group-heading"><BookOpen size={19} /><div><h2>学习识别规则</h2><p>应用名或窗口标题命中任意一项即可</p></div></div>
+        <TagEditor title="学习应用" description="填写进程名的一部分，例如 Code、Obsidian，无需输入 .exe。" tags={settings.learningApps} onChange={(learningApps) => updateSettings({ learningApps })} placeholder="添加应用进程名" />
+        <TagEditor title="专注关键词" description="匹配窗口标题，支持中英文，例如课程、论文、tutorial。" tags={settings.focusKeywords} onChange={(focusKeywords) => updateSettings({ focusKeywords })} placeholder="添加标题关键词" />
+      </section>
+    </div>
+  );
+}
+
+function NumberSetting({ label, description, value, min, max, unit, onChange }: { label: string; description: string; value: number; min: number; max: number; unit: string; onChange: (value: number) => void }) {
+  return <div className="setting-row"><div><h3>{label}</h3><p>{description}</p></div><label className="number-input"><input type="number" min={min} max={max} value={value} onChange={(event) => onChange(Math.max(min, Math.min(max, Number(event.target.value) || min)))} /><span>{unit}</span></label></div>;
+}
+
+function SettingsPage({ snapshot, updateSettings, onOpenData, onToast }: { snapshot: AppSnapshot; updateSettings: (patch: Partial<Settings>) => Promise<void>; onOpenData: () => void; onToast: (message: string) => void }) {
+  const { settings } = snapshot;
+  return (
+    <div className="page settings-page">
+      <header className="page-header"><div><span className="eyebrow">PREFERENCES</span><h1>按你的方式工作。</h1><p>调整节奏、模型连接、通知和数据存储方式。</p></div></header>
+      <LlmSettings settings={settings} updateSettings={updateSettings} onToast={onToast} />
+      <section className="settings-group">
+        <div className="settings-group-heading"><TimerReset size={19} /><div><h2>番茄钟节奏</h2><p>每个阶段都可以按需要调整</p></div></div>
+        <NumberSetting label="专注时长" description="一个番茄钟的专注时间。" value={settings.focusMinutes} min={1} max={120} unit="分钟" onChange={(focusMinutes) => updateSettings({ focusMinutes })} />
+        <NumberSetting label="短休息" description="每轮专注后的短暂休息。" value={settings.shortBreakMinutes} min={1} max={60} unit="分钟" onChange={(shortBreakMinutes) => updateSettings({ shortBreakMinutes })} />
+        <NumberSetting label="长休息" description="完成一组番茄钟后的恢复时间。" value={settings.longBreakMinutes} min={1} max={120} unit="分钟" onChange={(longBreakMinutes) => updateSettings({ longBreakMinutes })} />
+        <NumberSetting label="长休息间隔" description="完成多少个番茄钟后进入长休息。" value={settings.cyclesBeforeLongBreak} min={2} max={12} unit="个" onChange={(cyclesBeforeLongBreak) => updateSettings({ cyclesBeforeLongBreak })} />
+      </section>
+      <section className="settings-group">
+        <div className="settings-group-heading"><Settings2 size={19} /><div><h2>系统与通知</h2><p>简单、安静，不打扰</p></div></div>
+        <div className="setting-row"><div><h3>开机启动迹刻</h3><p>登录 Windows 后自动开始本地活动记录。</p></div><Toggle checked={settings.launchOnStartup} onChange={(launchOnStartup) => updateSettings({ launchOnStartup })} label="开机启动" /></div>
+        <div className="setting-row"><div><h3>系统通知</h3><p>自动开始、阶段结束和休息结束时发送通知。</p></div><Toggle checked={settings.showNotifications} onChange={(showNotifications) => updateSettings({ showNotifications })} label="系统通知" /></div>
+        <div className="setting-row"><div><h3>桌面番茄钟浮窗</h3><p>计时期间显示透明悬浮窗；收起不会停止计时。</p></div><Toggle checked={settings.showFloatingTimer} onChange={(showFloatingTimer) => updateSettings({ showFloatingTimer })} label="桌面番茄钟浮窗" /></div>
+        <div className="setting-row"><div><h3>自动专注后的强制休息</h3><p>自动番茄钟结束后全屏提醒；紧急情况可长按 3 秒跳过。</p></div><Toggle checked={settings.forceBreak} onChange={(forceBreak) => updateSettings({ forceBreak })} label="强制休息提醒" /></div>
+      </section>
+      <section className="settings-group data-settings">
+        <div className="settings-group-heading"><ShieldCheck size={19} /><div><h2>本地数据</h2><p>没有账号、没有同步、没有云端数据库</p></div></div>
+        <div className="data-location"><div><h3>数据存储位置</h3><code>{snapshot.dataPath}</code></div><button className="secondary-button" onClick={snapshot.isDesktop ? onOpenData : () => onToast('桌面版可打开本地数据文件夹')}><FolderOpen size={15} /> 打开文件夹</button></div>
+      </section>
+    </div>
+  );
+}
+
+const navItems: Array<{ id: Page; label: string; icon: React.ReactNode }> = [
+  { id: 'today', label: '今日概览', icon: <SquareActivity size={18} /> },
+  { id: 'week', label: '每周汇总', icon: <ChartNoAxesColumnIncreasing size={18} /> },
+  { id: 'analysis', label: '智能分析', icon: <Sparkles size={18} /> },
+  { id: 'logs', label: '每日日志', icon: <CalendarDays size={18} /> },
+  { id: 'rules', label: '专注规则', icon: <SlidersHorizontal size={18} /> },
+  { id: 'settings', label: '偏好设置', icon: <Settings2 size={18} /> },
+];
+
+export default function App() {
+  const [snapshot, setSnapshot] = useState<AppSnapshot | null>(null);
+  const [page, setPage] = useState<Page>('today');
+  const [toast, setToast] = useState<Toast>(null);
+
+  useEffect(() => {
+    api.getSnapshot().then(setSnapshot);
+    return api.onSnapshot(setSnapshot);
+  }, []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  if (!snapshot) return <div className="app-loading"><Leaf size={28} /><span>迹刻</span><small>正在整理今天…</small></div>;
+
+  const showToast = (message: string) => setToast({ id: Date.now(), message });
+  const updateSettings = (patch: Partial<Settings>) => api.updateSettings(patch).then(setSnapshot);
+  const timerAction = (action: 'start' | 'pause' | 'resume' | 'reset' | 'skip') => {
+    api.timerAction(action).then(setSnapshot);
+    if (action === 'start' || action === 'resume') showToast('番茄钟已开始，保持自己的节奏');
+    if (action === 'reset') showToast('已重置当前番茄钟');
+  };
+  const setTracking = (enabled: boolean) => {
+    api.setTracking(enabled).then(setSnapshot);
+    showToast(enabled ? '已继续记录本机活动' : '已暂停记录，不会再读取前台应用');
+  };
+  const openData = () => api.openDataFolder().catch(() => showToast('暂时无法打开文件夹'));
+  const generateAnalysis = async (kind: AnalysisKind): Promise<AnalysisReport> => {
+    try {
+      const report = await api.generateAnalysis(kind);
+      showToast(report.source === 'llm' ? `已由 ${report.model} 生成虚拟数据分析` : '已生成本地虚拟数据分析报告');
+      return report;
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : String(error));
+      throw error;
+    }
+  };
+
+  return (
+    <div className="app-shell">
+      <TitleBar pageLabel={navItems.find((item) => item.id === page)?.label || '迹刻'} isDesktop={snapshot.isDesktop} />
+      <aside className="sidebar">
+        <button className="brand" onClick={() => setPage('today')} aria-label="迹刻首页">
+          <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 23V9M6 16h10M16 6v20M21 10h6M24 6v20M18 23h11" /></svg>
+          <div><strong>迹刻</strong><span>DAYTRACE</span></div>
+        </button>
+        <div className="sidebar-caption">YOUR TIME, YOUR ART.</div>
+        <nav>{navItems.map((item, index) => <button key={item.id} className={page === item.id ? 'active' : ''} onClick={() => setPage(item.id)}><small>{String(index + 1).padStart(2, '0')}</small>{item.icon}<span>{item.label}</span>{page === item.id && <i />}</button>)}</nav>
+        <div className="sidebar-bottom">
+          {!snapshot.isDesktop && <span className="preview-badge">界面预览 · 演示数据</span>}
+          <div className="privacy-note"><ShieldCheck size={16} /><div><strong>本地优先</strong><span>真实活动日志不会离开此设备</span></div></div>
+          <div className="tracking-control"><div><span className={`status-dot ${snapshot.settings.trackingEnabled ? '' : 'off'}`} /><strong>{snapshot.settings.trackingEnabled ? '正在记录' : '记录已暂停'}</strong></div><Toggle checked={snapshot.settings.trackingEnabled} onChange={setTracking} label="活动记录开关" /></div>
+          <div className="sidebar-foot">DAYTRACE FOR WINDOWS <span>v1.4.1</span></div>
+        </div>
+      </aside>
+      <div className="workspace">
+        {page === 'today' && <Dashboard snapshot={snapshot} onAction={timerAction} onOpenData={openData} onToast={showToast} onPage={setPage} />}
+        {page === 'week' && <WeekPage snapshot={snapshot} />}
+        {page === 'analysis' && <AnalysisPage snapshot={snapshot} onGenerate={generateAnalysis} updateSettings={updateSettings} onConfigure={() => setPage('settings')} />}
+        {page === 'logs' && <LogsPage snapshot={snapshot} onOpenData={openData} onToast={showToast} />}
+        {page === 'rules' && <RulesPage snapshot={snapshot} updateSettings={updateSettings} />}
+        {page === 'settings' && <SettingsPage snapshot={snapshot} updateSettings={updateSettings} onOpenData={openData} onToast={showToast} />}
+      </div>
+      {toast && <div className="toast" key={toast.id}><Check size={16} />{toast.message}</div>}
+    </div>
+  );
+}

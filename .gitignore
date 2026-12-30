@@ -1,0 +1,14 @@
+node_modules/
+dist/
+release/
+release-win/
+*.log
+*.tsbuildinfo
+.DS_Store
+coverage/
+.verification/
+.electron-cache/
+NVIDIA Corporation/
+.env
+.env.*
+!.env.example

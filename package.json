@@ -1,0 +1,66 @@
+{
+  "name": "daytrace-desktop",
+  "version": "1.4.1",
+  "private": true,
+  "description": "本地优先的 Windows 活动记录与自动番茄钟",
+  "type": "module",
+  "main": "electron/main.mjs",
+  "author": "Daytrace",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "dev:web": "vite --host 0.0.0.0",
+    "dev:desktop": "concurrently -k -n WEB,DESKTOP -c cyan,green \"vite --host 127.0.0.1\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 node scripts/electron-desktop.cjs\"",
+    "build": "tsc -b && vite build",
+    "test": "vitest run",
+    "dist": "npm run build && node scripts/electron-builder.cjs --win nsis --x64",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "cross-env": "^7.0.3",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.5",
+    "vitest": "^2.1.8",
+    "wait-on": "^8.0.1"
+  },
+  "build": {
+    "appId": "com.daytrace.desktop",
+    "asar": false,
+    "productName": "迹刻 Daytrace",
+    "directories": {
+      "output": "release-win"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "shared/**/*.js",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "signAndEditExecutable": false,
+      "icon": "assets/icon.ico",
+      "artifactName": "Daytrace-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "迹刻 Daytrace"
+    }
+  }
+}
