@@ -398,16 +398,18 @@ function NumberSetting({ label, description, value, min, max, unit, onChange }: 
 function MottoSettings({ snapshot, updateSettings, onToast }: { snapshot: AppSnapshot; updateSettings: (patch: Partial<Settings>) => Promise<void>; onToast: (message: string) => void }) {
   const [draft, setDraft] = useState(snapshot.settings.mottoText);
   const [saving, setSaving] = useState(false);
+  const [generating, setGenerating] = useState(false);
   useEffect(() => setDraft(snapshot.settings.mottoText), [snapshot.settings.mottoText]);
   const normalized = normalizeMottoText(draft);
   const dirty = normalized !== snapshot.settings.mottoText;
+  const generatedTime = new Date(snapshot.dailyQuote.generatedAt).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
   const sourceText = snapshot.dailyQuote.source === 'custom'
     ? '正在显示你的座右铭'
     : snapshot.dailyQuote.source === 'llm'
-      ? `今日由 ${snapshot.dailyQuote.model} 生成`
+      ? `由 ${snapshot.dailyQuote.model} 于 ${generatedTime} 生成`
       : snapshot.settings.llmApiKeyConfigured && snapshot.settings.llmModel
-        ? '模型暂不可用，今日显示本地短句'
-        : '配置模型后，将每天自动生成一句';
+        ? '模型暂不可用，当前显示内置短句'
+        : '当前显示内置短句；配置模型后可自动生成';
 
   const save = async () => {
     if (!dirty || saving) return;
@@ -422,16 +424,45 @@ function MottoSettings({ snapshot, updateSettings, onToast }: { snapshot: AppSna
     }
   };
 
+  const refresh = async () => {
+    if (generating) return;
+    setGenerating(true);
+    try {
+      const next = await api.refreshDailyQuote();
+      onToast(next.dailyQuote.source === 'llm'
+        ? `已生成新的每日一句 · ${next.dailyQuote.model}`
+        : next.dailyQuote.source === 'custom'
+          ? '正在显示你的自定义座右铭'
+          : '模型未配置或暂不可用，已使用内置短句');
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : '每日一句生成失败，已保留内置短句');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   return (
     <section className="settings-group motto-settings">
       <div className="settings-group-heading"><Quote size={19} /><div><h2>每日一句</h2><p>在标题栏留一句与你同行的话</p></div></div>
       <div className="setting-block">
-        <div className="setting-description"><h3>我的座右铭</h3><p>填写后固定显示；留空时由已配置的模型每天生成。未配置或暂不可用时使用本地短句，生成请求不包含活动日志。</p></div>
+        <div className="setting-description"><h3>生成方式</h3><p>每日启动：每天首次启动软件时生成；窗口启动：每次打开主窗口时重新生成。也可以随时手动刷新。</p></div>
+        <div className="quote-generation-control">
+          <div className="quote-mode-switch" role="group" aria-label="每日一句生成方式">
+            <button type="button" className={snapshot.settings.dailyQuoteRefresh === 'daily' ? 'active' : ''} aria-pressed={snapshot.settings.dailyQuoteRefresh === 'daily'} onClick={() => void updateSettings({ dailyQuoteRefresh: 'daily' })}>每日启动生成</button>
+            <button type="button" className={snapshot.settings.dailyQuoteRefresh === 'window' ? 'active' : ''} aria-pressed={snapshot.settings.dailyQuoteRefresh === 'window'} onClick={() => void updateSettings({ dailyQuoteRefresh: 'window' })}>窗口启动生成</button>
+          </div>
+          <button type="button" className="secondary-button quote-refresh-button" disabled={generating || snapshot.dailyQuote.source === 'custom'} title={snapshot.dailyQuote.source === 'custom' ? '自定义座右铭固定显示，无需生成' : '立即检查模型并生成新短句'} onClick={() => void refresh()}>
+            <RotateCcw size={14} className={generating ? 'spin' : ''} />{generating ? '生成中…' : '立即生成'}
+          </button>
+        </div>
+      </div>
+      <div className="setting-block">
+        <div className="setting-description"><h3>我的座右铭</h3><p>填写后固定显示；留空时按所选方式由模型生成。未配置、网络异常或额度不足时使用内置短句，生成请求不包含活动日志。</p></div>
         <div className="motto-editor">
           <input
             value={draft}
             maxLength={MAX_MOTTO_LENGTH}
-            placeholder="写一句留给自己的话；留空则每日自动生成"
+            placeholder="写一句留给自己的话；留空则自动生成"
             aria-label="自定义座右铭"
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => { if (event.key === 'Enter') void save(); }}

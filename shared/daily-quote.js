@@ -51,6 +51,12 @@ export function createLocalDailyQuote(date, generatedAt = new Date().toISOString
   };
 }
 
+export function shouldGenerateDailyQuote({ date, cached = null, mode = 'daily', trigger = 'daily', force = false }) {
+  if (force) return true;
+  if (cached?.date !== date || !['llm', 'local'].includes(cached?.source)) return true;
+  return trigger === 'window' && mode === 'window';
+}
+
 export function resolveDailyQuote({ date, mottoText = '', cached = null, generatedAt = new Date().toISOString() }) {
   const custom = normalizeMottoText(mottoText);
   if (custom) return { date, text: custom, source: 'custom', model: '', generatedAt };

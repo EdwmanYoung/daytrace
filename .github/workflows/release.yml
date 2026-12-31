@@ -1,4 +1,4 @@
-name: Build and release Windows and macOS
+name: Build and release Windows
 
 on:
   workflow_dispatch:
@@ -111,81 +111,9 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  macos:
-    name: Build macOS ${{ matrix.arch }}
-    needs: prepare
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            runner: macos-15-intel
-          - arch: x64
-            runner: macos-15-intel
-    env:
-      CSC_IDENTITY_AUTO_DISCOVERY: "false"
-      DAYTRACE_TARGET_ARCH: ${{ matrix.arch }}
-    steps:
-      - name: Check out release commit
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.prepare.outputs.commit_sha }}
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Compile and verify native collector
-        timeout-minutes: 3
-        run: |
-          xcrun --find swiftc
-          swiftc --version
-          node scripts/build-foreground-collector.cjs
-          test -x electron/macos-activity
-          lipo -info electron/macos-activity
-          if [ "$DAYTRACE_TARGET_ARCH" = "arm64" ]; then
-            lipo -info electron/macos-activity | grep -q "arm64"
-          else
-            lipo -info electron/macos-activity | grep -q "x86_64"
-          fi
-
-      - name: Build unsigned ${{ matrix.arch }} DMG and ZIP
-        run: npm run dist:mac -- --${{ matrix.arch }} --publish never
-
-      - name: Verify no Developer ID signature
-        run: |
-          app=$(find release-win -maxdepth 2 -name "*.app" -print -quit)
-          test -n "$app"
-          set +e
-          signature=$(codesign -dv "$app" 2>&1)
-          status=$?
-          set -e
-          printf '%s\n' "$signature"
-          if [ "$status" -eq 0 ]; then
-            printf '%s\n' "$signature" | grep -q "Signature=adhoc"
-            printf '%s\n' "$signature" | grep -q "TeamIdentifier=not set"
-          fi
-
-      - name: Upload macOS packages
-        uses: actions/upload-artifact@v4
-        with:
-          name: daytrace-macos-${{ matrix.arch }}
-          path: |
-            release-win/Daytrace-${{ needs.prepare.outputs.version }}-mac-${{ matrix.arch }}.dmg
-            release-win/Daytrace-${{ needs.prepare.outputs.version }}-mac-${{ matrix.arch }}.zip
-          if-no-files-found: error
-          retention-days: 7
-
   publish:
-    name: Publish unified GitHub Release
-    needs: [prepare, windows, macos]
+    name: Publish Windows GitHub Release
+    needs: [prepare, windows]
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -197,37 +125,28 @@ jobs:
           ref: ${{ needs.prepare.outputs.commit_sha }}
           fetch-depth: 0
 
-      - name: Download all platform packages
+      - name: Download Windows packages
         uses: actions/download-artifact@v4
         with:
-          pattern: daytrace-*
+          name: daytrace-windows-x64
           path: release-artifacts
-          merge-multiple: true
 
-      - name: Verify all six release assets
+      - name: Verify both Windows release assets
         run: |
           test -s "release-artifacts/Daytrace-Setup-${VERSION}.exe"
           test -s "release-artifacts/Daytrace-Portable-${VERSION}.zip"
-          test -s "release-artifacts/Daytrace-${VERSION}-mac-arm64.dmg"
-          test -s "release-artifacts/Daytrace-${VERSION}-mac-arm64.zip"
-          test -s "release-artifacts/Daytrace-${VERSION}-mac-x64.dmg"
-          test -s "release-artifacts/Daytrace-${VERSION}-mac-x64.zip"
 
-      - name: Create tag and publish all assets once
+      - name: Create tag and publish Windows assets once
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "v${VERSION}" -m "Daytrace ${VERSION}"
           git push origin "v${VERSION}"
           cat > release-notes.md <<EOF
-          Windows x64 与 macOS（Apple Silicon / Intel）统一发布。
+          Windows x64 发布。
 
           - Daytrace-Setup-${VERSION}.exe：Windows 安装程序
           - Daytrace-Portable-${VERSION}.zip：Windows 免安装便携版
-          - Daytrace-${VERSION}-mac-arm64.dmg / .zip：macOS Apple Silicon 未签名测试版
-          - Daytrace-${VERSION}-mac-x64.dmg / .zip：macOS Intel 未签名测试版
-
-          macOS 首次打开时可能需要在系统设置中允许运行。
           EOF
           gh release create "v${VERSION}" release-artifacts/* \
             --title "Daytrace ${VERSION}" \

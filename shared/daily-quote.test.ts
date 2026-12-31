@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanGeneratedQuote, createLocalDailyQuote, normalizeMottoText, resolveDailyQuote } from './daily-quote.js';
+import { cleanGeneratedQuote, createLocalDailyQuote, normalizeMottoText, resolveDailyQuote, shouldGenerateDailyQuote } from './daily-quote.js';
 
 describe('每日一句', () => {
   it('自定义座右铭优先，并清理换行和首尾空白', () => {
@@ -31,5 +31,19 @@ describe('每日一句', () => {
     expect(first).toEqual(createLocalDailyQuote('2026-12-31', '2026-12-31T01:00:00.000Z'));
     expect(first.text.length).toBeGreaterThan(0);
     expect(first.source).toBe('local');
+  });
+
+  it('每日模式复用当天缓存，日期变化时才自动生成', () => {
+    const cached = { date: '2026-12-31', text: '今日短句', source: 'llm' as const };
+    expect(shouldGenerateDailyQuote({ date: '2026-12-31', cached, mode: 'daily', trigger: 'daily' })).toBe(false);
+    expect(shouldGenerateDailyQuote({ date: '2026-12-31', cached, mode: 'daily', trigger: 'window' })).toBe(false);
+    expect(shouldGenerateDailyQuote({ date: '2027-01-01', cached, mode: 'daily', trigger: 'daily' })).toBe(true);
+  });
+
+  it('窗口模式只在打开窗口时更新，手动刷新始终重新生成', () => {
+    const cached = { date: '2026-12-31', text: '今日短句', source: 'local' as const };
+    expect(shouldGenerateDailyQuote({ date: '2026-12-31', cached, mode: 'window', trigger: 'daily' })).toBe(false);
+    expect(shouldGenerateDailyQuote({ date: '2026-12-31', cached, mode: 'window', trigger: 'window' })).toBe(true);
+    expect(shouldGenerateDailyQuote({ date: '2026-12-31', cached, mode: 'daily', trigger: 'manual', force: true })).toBe(true);
   });
 });

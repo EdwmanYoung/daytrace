@@ -61,6 +61,9 @@ export interface DailyQuote {
   generatedAt: string;
 }
 
+export type DailyQuoteRefreshMode = 'daily' | 'window';
+export type DailyQuoteTrigger = 'daily' | 'window' | 'manual';
+
 export interface Settings {
   trackingEnabled: boolean;
   autoPomodoro: boolean;
@@ -84,6 +87,7 @@ export interface Settings {
   llmApiKeyConfigured: boolean;
   llmModel: string;
   mottoText: string;
+  dailyQuoteRefresh: DailyQuoteRefreshMode;
   learningApps: string[];
   focusKeywords: string[];
 }
@@ -153,6 +157,7 @@ export interface DaytraceApi {
   hideFloat(): Promise<void>;
   floatControl(action: FloatWindowControl): Promise<void>;
   getLlmModels(config: LlmConnection): Promise<string[]>;
+  refreshDailyQuote(): Promise<AppSnapshot>;
   generateAnalysis(kind: AnalysisKind): Promise<AnalysisReport>;
   windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<boolean | void>;
   onSnapshot(callback: (snapshot: AppSnapshot) => void): () => void;

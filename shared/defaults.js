@@ -21,6 +21,7 @@ export const DEFAULT_SETTINGS = {
   llmApiKeyConfigured: false,
   llmModel: '',
   mottoText: '',
+  dailyQuoteRefresh: 'daily',
   learningApps: ['code', 'cursor', 'obsidian', 'notion', 'typora', 'zotero', 'anki', 'foxitreader', 'acrord32'],
   focusKeywords: ['学习', '课程', '教程', '阅读', '论文', '文档', 'study', 'learning', 'tutorial', 'documentation', 'research'],
 };

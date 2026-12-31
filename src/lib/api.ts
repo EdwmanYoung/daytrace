@@ -2,7 +2,7 @@ import { tickTimer } from '../../shared/focus.js';
 import type { AnalysisKind, AppSnapshot, DayLog, DaytraceApi, Settings, TimerSnapshot } from '../../shared/types';
 import { createLocalAnalysisReport, createVirtualAnalysisData } from '../../shared/analysis.js';
 import { createDemoDay, createDemoSnapshot } from './demo';
-import { resolveDailyQuote } from '../../shared/daily-quote.js';
+import { createLocalDailyQuote, resolveDailyQuote } from '../../shared/daily-quote.js';
 
 const STORAGE_KEY = 'daytrace-preview-v1';
 
@@ -126,6 +126,16 @@ class BrowserApi implements DaytraceApi {
 
   async getLlmModels(): Promise<string[]> {
     throw new Error('界面预览不会发起真实模型请求，请在桌面版中测试连接');
+  }
+
+  async refreshDailyQuote() {
+    this.state.dailyQuote = resolveDailyQuote({
+      date: this.state.today.date,
+      mottoText: this.state.settings.mottoText,
+      cached: createLocalDailyQuote(this.state.today.date),
+    });
+    this.emit();
+    return this.getSnapshot();
   }
 
   async generateAnalysis(kind: AnalysisKind) {

@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('daytrace', {
   hideFloat: () => ipcRenderer.invoke('float:hide'),
   floatControl: (action, value) => ipcRenderer.invoke('float:control', action, value),
   getLlmModels: (config) => ipcRenderer.invoke('llm:models', config),
+  refreshDailyQuote: () => ipcRenderer.invoke('daily-quote:refresh'),
   generateAnalysis: (kind) => ipcRenderer.invoke('analysis:generate', kind),
   windowControl: (action) => ipcRenderer.invoke('window:control', action),
   onSnapshot: (callback) => subscribe('snapshot:update', callback),

@@ -11,7 +11,7 @@ import { shouldShowFloatingTimer, shouldShowForcedBreak } from '../shared/window
 import { createInitialTimer } from '../shared/defaults.js';
 import { createAnalysisDataFromLogs, createLocalAnalysisReport, getAnalysisDateRanges, getDueReportKind, getReportScheduleKey } from '../shared/analysis.js';
 import { fetchLlmModels, requestDailyQuote, requestLlmAnalysis } from './llm.mjs';
-import { createLocalDailyQuote, normalizeMottoText, resolveDailyQuote } from '../shared/daily-quote.js';
+import { createLocalDailyQuote, normalizeMottoText, resolveDailyQuote, shouldGenerateDailyQuote } from '../shared/daily-quote.js';
 import { presentActivity, presentDayLog } from './activity-presentation.mjs';
 import { defaultFloatBounds, floatContentSize, restoreFloatBounds, snapFloatBounds } from './float-window.mjs';
 
@@ -276,24 +276,34 @@ async function recordActivity() {
   }
 }
 
-async function ensureDailyQuote(refresh = false) {
+async function ensureDailyQuote(refresh = false, trigger = 'daily') {
   const date = localDateKey();
   if (normalizeMottoText(store.settings.mottoText)) return currentDailyQuote();
   if (dailyQuotePromise) return dailyQuotePromise;
   const cached = currentDailyQuote();
-  if (!refresh && store.dailyQuote?.date === date && ['llm', 'local'].includes(store.dailyQuote?.source)) return cached;
+  if (!shouldGenerateDailyQuote({
+    date,
+    cached: store.dailyQuote,
+    mode: store.settings.dailyQuoteRefresh,
+    trigger,
+    force: refresh,
+  })) return cached;
 
-  const fallback = createLocalDailyQuote(date);
-  store.dailyQuote = fallback;
   const canRequest = store.settings.llmBaseUrl && store.apiKeys.value && store.settings.llmModel;
   if (!canRequest) {
+    // 未配置模型时复用当天内置短句，避免每次打开窗口都重写同一份缓存。
+    if (cached.date === date && cached.source === 'local') return cached;
+    const fallback = createLocalDailyQuote(date);
     try { await store.saveDailyQuote(fallback); } catch (error) { console.error('Save daily quote failed:', error); }
     return fallback;
   }
 
+  const fallback = createLocalDailyQuote(date);
+  store.dailyQuote = fallback;
   dailyQuotePromise = (async () => {
     try { await store.saveDailyQuote(fallback); } catch (error) { console.error('Save daily quote failed:', error); }
     try {
+      // 实际生成请求同时验证网络、凭据和额度；任一环节失败都保留本地回退。
       const result = await requestDailyQuote({ ...store.settings, llmApiKey: store.apiKeys.value });
       const quote = {
         date,
@@ -319,11 +329,17 @@ async function ensureDailyQuote(refresh = false) {
   }
 }
 
-async function refreshDailyQuote() {
+async function refreshDailyQuote(trigger = 'daily') {
   const previous = store.dailyQuote;
-  const quote = await ensureDailyQuote();
+  const quote = await ensureDailyQuote(false, trigger);
   if (previous?.date !== quote.date || previous?.text !== quote.text || previous?.source !== quote.source) broadcast();
   return quote;
+}
+
+async function regenerateDailyQuote() {
+  await ensureDailyQuote(true, 'manual');
+  broadcast();
+  return snapshot();
 }
 
 async function generateAnalysis(kind, scheduled = false, scheduleKey = null) {
@@ -402,6 +418,7 @@ function sanitizeSettings(patch) {
     if (key in next) next[key] = String(next[key] || '').trim().slice(0, maxLength);
   }
   if ('mottoText' in next) next.mottoText = normalizeMottoText(next.mottoText);
+  if ('dailyQuoteRefresh' in next) next.dailyQuoteRefresh = next.dailyQuoteRefresh === 'window' ? 'window' : 'daily';
   return next;
 }
 
@@ -422,7 +439,8 @@ async function applySettings(patch) {
   await store.saveTimer();
   const llmChanged = hasApiKeyUpdate || previous.llmBaseUrl !== store.settings.llmBaseUrl || previous.llmModel !== store.settings.llmModel;
   const mottoChanged = previous.mottoText !== store.settings.mottoText;
-  if (llmChanged || mottoChanged) await ensureDailyQuote(llmChanged);
+  const quoteModeChanged = previous.dailyQuoteRefresh !== store.settings.dailyQuoteRefresh;
+  if (llmChanged || mottoChanged || quoteModeChanged) await ensureDailyQuote(llmChanged || store.settings.dailyQuoteRefresh === 'window', 'manual');
   syncFloatWindow();
   broadcast();
   return snapshot();
@@ -450,11 +468,13 @@ async function timerAction(action) {
 
 async function showMainWindow() {
   if (!store || quitting) return;
-  if (!mainWindow) await createWindow();
+  const created = !mainWindow;
+  if (created) await createWindow();
   if (!mainWindow) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+  if (!created) void refreshDailyQuote('window').catch((error) => console.error('Refresh daily quote failed:', error));
 }
 
 function floatDisplays() {
@@ -579,6 +599,7 @@ function registerIpc() {
       apiKey: String(value.apiKey || '').trim().slice(0, 500) || store.apiKeys.value,
     });
   });
+  ipcMain.handle('daily-quote:refresh', () => regenerateDailyQuote());
   ipcMain.handle('analysis:generate', (_event, kind) => generateAnalysis(kind));
   ipcMain.handle('window:control', (_event, action) => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
@@ -629,6 +650,7 @@ async function createWindow() {
   mainWindow.on('restore', sendMainSnapshot);
   mainWindow.on('closed', () => { mainWindow = null; });
   await loadRenderer(mainWindow);
+  void refreshDailyQuote('window').catch((error) => console.error('Refresh daily quote failed:', error));
 }
 
 async function createFloatWindow(showRequested) {
