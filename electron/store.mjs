@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DEFAULT_SETTINGS, createEmptyDay, createInitialTimer } from '../shared/defaults.js';
 import { localDateKey } from '../shared/focus.js';
 import { presentDayLog } from './activity-presentation.mjs';
+import { ApiKeyVault } from './api-key-vault.mjs';
 
 let writeCounter = 0;
 const settingsVersion = 1;
@@ -19,7 +20,16 @@ async function atomicWrite(file, content) {
   await fs.mkdir(path.dirname(file), { recursive: true });
   const temporary = `${file}.${process.pid}.${writeCounter++}.tmp`;
   await fs.writeFile(temporary, content, 'utf8');
-  await fs.rename(temporary, file);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await fs.rename(temporary, file);
+      return;
+    } catch (error) {
+      if (!['EPERM', 'EEXIST', 'EBUSY'].includes(error?.code) || attempt === 4) throw error;
+      // Windows 安全软件可能短暂占用刚写入的目标文件。
+      await new Promise((resolve) => setTimeout(resolve, 20 * (attempt + 1)));
+    }
+  }
 }
 
 function escapeMarkdown(value) {
@@ -66,8 +76,9 @@ function toMarkdown(day) {
 }
 
 export class LocalStore {
-  constructor(userDataPath) {
+  constructor(userDataPath, apiKeyVault = new ApiKeyVault()) {
     this.root = path.join(userDataPath, 'local-data');
+    this.apiKeys = apiKeyVault;
     this.logsDir = path.join(this.root, 'daily-logs');
     this.reportsDir = path.join(this.root, 'analysis-reports');
     this.settingsFile = path.join(this.root, 'settings.json');
@@ -87,13 +98,23 @@ export class LocalStore {
   async init() {
     await fs.mkdir(this.logsDir, { recursive: true });
     await fs.mkdir(this.reportsDir, { recursive: true });
-    const { settingsVersion: savedVersion, ...savedSettings } = (await readJson(this.settingsFile, {})) ?? {};
+    const saved = (await readJson(this.settingsFile, {})) ?? {};
+    const migratedApiKey = this.apiKeys.restore(saved);
+    const {
+      settingsVersion: savedVersion,
+      llmApiKey: _legacyApiKey,
+      llmApiKeyEncrypted: _encryptedApiKey,
+      llmApiKeyConfigured: _configuredApiKey,
+      ...savedSettings
+    } = saved;
     delete savedSettings.floatCollapsed;
     this.settings = { ...DEFAULT_SETTINGS, ...savedSettings };
+    let settingsChanged = migratedApiKey || Object.hasOwn(saved, 'llmApiKey');
     if (savedVersion == null && this.settings.floatAlwaysOnTop) {
       this.settings.floatAlwaysOnTop = false;
-      await this.saveSettings();
+      settingsChanged = true;
     }
+    if (settingsChanged) await this.saveSettings();
     const savedTimer = await readJson(this.timerFile, null);
     this.timer = savedTimer ? { ...createInitialTimer(this.settings), ...savedTimer, status: savedTimer.status === 'running' ? 'paused' : savedTimer.status } : createInitialTimer(this.settings);
     this.today = await this.loadDay(localDateKey());
@@ -133,8 +154,37 @@ export class LocalStore {
     return [...this.logSummaries.values()].sort((a, b) => b.date.localeCompare(a.date));
   }
 
+  publicSettings() {
+    const {
+      llmApiKey: _apiKey,
+      llmApiKeyEncrypted: _encryptedApiKey,
+      llmApiKeyConfigured: _configured,
+      ...settings
+    } = this.settings;
+    return {
+      ...settings,
+      llmApiKey: '',
+      llmApiKeyConfigured: this.apiKeys.configured,
+    };
+  }
+
+  setApiKey(value) {
+    this.apiKeys.replace(value);
+  }
+
   async saveSettings() {
-    await atomicWrite(this.settingsFile, JSON.stringify({ ...this.settings, settingsVersion }, null, 2));
+    const {
+      llmApiKey: _apiKey,
+      llmApiKeyEncrypted: _encryptedApiKey,
+      llmApiKeyConfigured: _configured,
+      ...settings
+    } = this.settings;
+    const persisted = {
+      ...settings,
+      ...(this.apiKeys.encrypted ? { llmApiKeyEncrypted: this.apiKeys.encrypted } : {}),
+      settingsVersion,
+    };
+    await atomicWrite(this.settingsFile, JSON.stringify(persisted, null, 2));
   }
 
   async saveTimer() {
@@ -166,7 +216,7 @@ export class LocalStore {
     const reports = [];
     for (const file of files) {
       const report = await readJson(path.join(this.reportsDir, file), null);
-      if (report?.id && report?.content && report?.dataMode === 'virtual') reports.push(report);
+      if (report?.id && report?.content && ['virtual', 'local'].includes(report?.dataMode)) reports.push(report);
     }
     this.reports = reports.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 40);
   }

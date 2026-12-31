@@ -19,10 +19,16 @@ class BrowserApi implements DaytraceApi {
     } catch {
       this.state = createDemoSnapshot();
     }
+    this.state.settings.llmApiKey = '';
+    this.state.settings.llmApiKeyConfigured = false;
   }
 
   private persist() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+    const persisted = {
+      ...this.state,
+      settings: { ...this.state.settings, llmApiKey: '', llmApiKeyConfigured: false },
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
   }
 
   private emit() {
@@ -47,7 +53,8 @@ class BrowserApi implements DaytraceApi {
   }
 
   async updateSettings(patch: Partial<Settings>) {
-    this.state.settings = { ...this.state.settings, ...patch };
+    const configured = Object.hasOwn(patch, 'llmApiKey') ? Boolean(patch.llmApiKey) : this.state.settings.llmApiKeyConfigured;
+    this.state.settings = { ...this.state.settings, ...patch, llmApiKey: '', llmApiKeyConfigured: configured };
     this.emit();
     return this.getSnapshot();
   }

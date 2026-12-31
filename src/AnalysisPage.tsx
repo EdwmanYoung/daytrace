@@ -42,7 +42,7 @@ export default function AnalysisPage({ snapshot, onGenerate, updateSettings, onC
   const [generating, setGenerating] = useState<AnalysisKind | null>(null);
   const reports = snapshot.reports;
   const selected = reports.find((report) => report.id === selectedId) || reports[0] || null;
-  const lensNote = selected?.note?.startsWith('本次分析透镜：') ? selected.note : null;
+  const roleNote = selected?.note && ['本次角色语言风格：', '本次分析透镜：'].some((prefix) => selected.note.startsWith(prefix)) ? selected.note : null;
 
   useEffect(() => {
     if (!reports.some((report) => report.id === selectedId)) setSelectedId(reports[0]?.id || null);
@@ -109,11 +109,11 @@ export default function AnalysisPage({ snapshot, onGenerate, updateSettings, onC
             <>
               <div className="report-detail-head">
                 <div><span className="eyebrow">{selected.kind === 'daily' ? 'DAILY ACTIVITY REPORT' : 'WEEKLY ACTIVITY REPORT'}</span><h2>{selected.title}</h2><p>{selected.periodStart} — {selected.periodEnd}</p></div>
-                {lensNote && <span className="analysis-lens-badge">{lensNote.split(' · ')[0]}</span>}
+                {roleNote && <span className="analysis-lens-badge">{roleNote.split(' · ')[0]}</span>}
               </div>
               <div className="report-meta"><span className={selected.source}>{selected.source === 'llm' ? 'LLM 生成' : '本地分析'}</span><span>{selected.model}</span><span>{new Date(selected.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</span></div>
               <ReportBody report={selected} />
-              <footer className="report-note"><ShieldCheck size={14} />{lensNote || (selected.source === 'llm' ? '由所选 OpenAI 兼容模型生成。' : '由本地分析规则生成。')}</footer>
+              <footer className="report-note"><ShieldCheck size={14} />{roleNote || (selected.source === 'llm' ? '由所选 OpenAI 兼容模型生成。' : '由本地分析规则生成。')}</footer>
             </>
           ) : (
             <div className="empty-state report-empty"><Sparkles size={32} /><strong>从一份清晰的分析开始</strong><p>点击上方按钮即可生成，不需要等待定时任务。</p></div>

@@ -291,6 +291,7 @@ svg { flex-shrink: 0; stroke-width: 1.75; }
 .llm-field select { background: var(--card); border-color: var(--border); }
 .llm-field input:focus, .llm-field select:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
 .llm-field small { color: var(--muted); font-size: 11px; line-height: 1.45; }
+.llm-field small .llm-clear-key { margin-left: 6px; font-size: 11px; }
 .llm-url, .llm-model-field { grid-column: auto; }
 .llm-model-field { display: flex; flex-direction: column; gap: 8px; }
 .model-select-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }

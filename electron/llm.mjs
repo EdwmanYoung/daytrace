@@ -1,4 +1,4 @@
-import { createAnalysisPrompt, selectAnalysisLens } from './analysis-lenses.mjs';
+import { createAnalysisPrompt, selectAnalysisRole } from './analysis-lenses.mjs';
 
 const REQUEST_TIMEOUT = 20_000;
 const ANALYSIS_TIMEOUT = 60_000;
@@ -56,8 +56,8 @@ export async function requestLlmAnalysis(settings, data, randomIndex) {
   const apiKey = String(settings.llmApiKey || '').trim();
   const model = String(settings.llmModel || '').trim();
   if (!apiKey || !model) throw new Error('请先保存 API Key 并选择默认模型');
-  const lens = selectAnalysisLens(randomIndex);
-  const prompt = createAnalysisPrompt(data, lens);
+  const role = selectAnalysisRole(randomIndex);
+  const prompt = createAnalysisPrompt(data, role);
   const payload = await request(`${base}/chat/completions`, {
     method: 'POST',
     headers: headers(apiKey, true),
@@ -72,5 +72,5 @@ export async function requestLlmAnalysis(settings, data, randomIndex) {
   }, ANALYSIS_TIMEOUT);
   const content = payload?.choices?.[0]?.message?.content;
   if (typeof content !== 'string' || !content.trim()) throw new Error('模型未返回有效分析内容');
-  return { content: content.trim(), model: String(payload.model || model), lens: lens.name };
+  return { content: content.trim(), model: String(payload.model || model), role: role.name, pathway: role.pathway };
 }

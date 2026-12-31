@@ -1,14 +1,15 @@
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, powerMonitor, screen, shell, systemPreferences, Tray } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, Notification, powerMonitor, safeStorage, screen, shell, systemPreferences, Tray } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { LocalStore } from './store.mjs';
+import { ApiKeyVault } from './api-key-vault.mjs';
 import { ActivityCollector } from './activity-collector.mjs';
 import { ACTIVITY_INTERVAL_MS, recordActivitySample } from './activity-segments.mjs';
 import { classifyActivity, FocusAutoStartGate, localDateKey, tickTimer } from '../shared/focus.js';
 import { shouldShowFloatingTimer, shouldShowForcedBreak } from '../shared/window-state.js';
 import { createInitialTimer } from '../shared/defaults.js';
-import { createLocalAnalysisReport, createVirtualAnalysisData, getDueReportKind, getReportScheduleKey } from '../shared/analysis.js';
+import { createAnalysisDataFromLogs, createLocalAnalysisReport, getAnalysisDateRanges, getDueReportKind, getReportScheduleKey } from '../shared/analysis.js';
 import { fetchLlmModels, requestLlmAnalysis } from './llm.mjs';
 import { presentActivity, presentDayLog } from './activity-presentation.mjs';
 import { defaultFloatBounds, floatContentSize, restoreFloatBounds, snapFloatBounds } from './float-window.mjs';
@@ -72,7 +73,7 @@ function notify(title, body, onClick) {
 
 function snapshot() {
   return {
-    settings: store.settings,
+    settings: store.publicSettings(),
     today: presentDayLog(store.today),
     timer: store.timer,
     currentActivity: presentActivity(currentActivity),
@@ -264,20 +265,25 @@ async function generateAnalysis(kind, scheduled = false, scheduleKey = null) {
   if (reportGenerating) throw new Error('上一份分析报告仍在生成，请稍候');
   reportGenerating = true;
   try {
-    const data = createVirtualAnalysisData(kind, new Date());
+    const range = getAnalysisDateRanges(kind, new Date());
+    const [currentDays, previousDays] = await Promise.all([
+      Promise.all(range.currentDates.map((date) => store.loadDay(date))),
+      Promise.all(range.previousDates.map((date) => store.loadDay(date))),
+    ]);
+    const data = createAnalysisDataFromLogs(kind, currentDays, previousDays);
     let report = createLocalAnalysisReport(data, {
       scheduled,
-      note: '未配置完整模型信息，由本地分析规则生成。',
+      note: store.apiKeys.restoreError || '未配置完整模型信息，由本地分析规则生成。',
     });
-    if (store.settings.llmBaseUrl && store.settings.llmApiKey && store.settings.llmModel) {
+    if (store.settings.llmBaseUrl && store.apiKeys.value && store.settings.llmModel) {
       try {
-        const result = await requestLlmAnalysis(store.settings, data);
+        const result = await requestLlmAnalysis({ ...store.settings, llmApiKey: store.apiKeys.value }, data);
         report = {
           ...report,
           content: result.content,
           source: 'llm',
           model: result.model,
-          note: `本次分析透镜：${result.lens} · 由 OpenAI 兼容模型生成。`,
+          note: `本次角色语言风格：${result.role}（${result.pathway}） · 由 OpenAI 兼容模型生成。`,
         };
       } catch (error) {
         report.note = `模型调用失败，已回退到本地分析：${error instanceof Error ? error.message : String(error)}`;
@@ -311,6 +317,8 @@ async function runScheduledReports() {
 function sanitizeSettings(patch) {
   const next = { ...patch };
   delete next.floatCollapsed;
+  delete next.llmApiKeyEncrypted;
+  delete next.llmApiKeyConfigured;
   const limits = {
     focusThresholdMinutes: [1, 60], focusMinutes: [1, 120], shortBreakMinutes: [1, 60],
     longBreakMinutes: [1, 120], cyclesBeforeLongBreak: [2, 12],
@@ -331,8 +339,13 @@ function sanitizeSettings(patch) {
 }
 
 async function applySettings(patch) {
+  const next = sanitizeSettings(patch);
+  const hasApiKeyUpdate = Object.hasOwn(next, 'llmApiKey');
+  const apiKey = next.llmApiKey;
+  delete next.llmApiKey;
+  if (hasApiKeyUpdate) store.setApiKey(apiKey);
   const previous = store.settings;
-  store.settings = { ...previous, ...sanitizeSettings(patch) };
+  store.settings = { ...previous, ...next };
   if (previous.trackingEnabled && !store.settings.trackingEnabled) resetActivity();
   if (previous.launchOnStartup !== store.settings.launchOnStartup) updateLoginItem();
   if (store.timer.status === 'idle') {
@@ -489,7 +502,13 @@ function registerIpc() {
     if (process.platform !== 'darwin') return false;
     return shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility');
   });
-  ipcMain.handle('llm:models', (_event, config) => fetchLlmModels(config && typeof config === 'object' ? config : {}));
+  ipcMain.handle('llm:models', (_event, config) => {
+    const value = config && typeof config === 'object' ? config : {};
+    return fetchLlmModels({
+      baseUrl: String(value.baseUrl || '').trim().slice(0, 1000),
+      apiKey: String(value.apiKey || '').trim().slice(0, 500) || store.apiKeys.value,
+    });
+  });
   ipcMain.handle('analysis:generate', (_event, kind) => generateAnalysis(kind));
   ipcMain.handle('window:control', (_event, action) => {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
@@ -644,7 +663,7 @@ if (gotLock) {
   app.on('activate', () => void showMainWindow());
 
   app.whenReady().then(async () => {
-    store = new LocalStore(app.getPath('userData'));
+    store = new LocalStore(app.getPath('userData'), new ApiKeyVault(safeStorage));
     await store.init();
     registerIpc();
     if (store.settings.launchOnStartup) updateLoginItem();

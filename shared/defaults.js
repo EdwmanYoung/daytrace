@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   weeklyAnalysisEnabled: true,
   llmBaseUrl: 'https://api.openai.com/v1',
   llmApiKey: '',
+  llmApiKeyConfigured: false,
   llmModel: '',
   learningApps: ['code', 'cursor', 'obsidian', 'notion', 'typora', 'zotero', 'anki', 'foxitreader', 'acrord32'],
   focusKeywords: ['学习', '课程', '教程', '阅读', '论文', '文档', 'study', 'learning', 'tutorial', 'documentation', 'research'],

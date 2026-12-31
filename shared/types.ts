@@ -43,7 +43,7 @@ export interface AnalysisReport {
   createdAt: string;
   source: 'llm' | 'local';
   model: string;
-  dataMode: 'virtual';
+  dataMode: 'virtual' | 'local';
   scheduled: boolean;
   note: string;
 }
@@ -71,6 +71,7 @@ export interface Settings {
   weeklyAnalysisEnabled: boolean;
   llmBaseUrl: string;
   llmApiKey: string;
+  llmApiKeyConfigured: boolean;
   llmModel: string;
   learningApps: string[];
   focusKeywords: string[];

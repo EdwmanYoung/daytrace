@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer } from 'node:http';
-import { createVirtualAnalysisData } from '../shared/analysis.js';
+import { createAnalysisDataFromLogs, createVirtualAnalysisData } from '../shared/analysis.js';
+import { createEmptyDay } from '../shared/defaults.js';
 import { fetchLlmModels, normalizeOpenAiBaseUrl, requestLlmAnalysis } from './llm.mjs';
 
 let server;
@@ -38,24 +39,47 @@ describe('OpenAI 兼容接口', () => {
     expect(normalizeOpenAiBaseUrl('example.com/v1/models')).toBe('https://example.com/v1');
   });
 
-  it('获取模型并使用默认模型与指定随机透镜生成活动分析', async () => {
+  it('获取模型并使用默认模型与指定随机角色风格生成活动分析', async () => {
     const models = await fetchLlmModels({ baseUrl, apiKey: 'test-key' });
     expect(models).toEqual(['virtual-alpha', 'virtual-beta']);
     const result = await requestLlmAnalysis(
       { llmBaseUrl: baseUrl, llmApiKey: 'test-key', llmModel: models[0] },
       createVirtualAnalysisData('daily', new Date('2026-12-30T09:00:00')),
-      () => 15,
+      () => 6,
     );
     expect(result.content).toContain('活动分析');
-    expect(result.lens).toBe('白塔');
+    expect(result.role).toBe('白塔');
+    expect(result.pathway).toBe('阅读者');
     expect(requests.map((item) => item.url)).toEqual(['/v1/models', '/v1/chat/completions']);
     expect(requests.every((item) => item.authorization === 'Bearer test-key')).toBe(true);
     const requestBody = JSON.parse(requests[1].body);
     expect(requestBody.temperature).toBe(0.3);
-    expect(requestBody.messages[0].content).toContain('本次只采用“白塔”分析透镜');
-    expect(requestBody.messages[0].content).toContain('每个推理必须标注前提和不确定度');
+    expect(requestBody.messages[0].content).toContain('本次采用《诡秘之主》“白塔”途径的角色语言风格');
+    expect(requestBody.messages[0].content).toContain('不虚构引文、出处、因果或学术结论');
     expect(requestBody.messages[0].content).not.toContain('虚拟数据');
     expect(requestBody.messages[1].content).toContain('请生成昨日活动分析');
     expect(requestBody.messages[1].content).not.toContain('focus.ts —');
+  });
+
+  it('真实日志请求只包含聚合数据，不包含窗口标题或活动片段', async () => {
+    const current = {
+      ...createEmptyDay('2026-12-29'),
+      segments: [{
+        id: 'private-segment', appName: 'Visual Studio Code', processName: 'Code', title: '机密需求文档.docx',
+        start: '2026-12-29T01:00:00.000Z', end: '2026-12-29T02:00:00.000Z', duration: 3600, category: 'learning', isFocus: true,
+      }],
+      totalActiveSeconds: 3600,
+      totalFocusSeconds: 1800,
+    };
+    const data = createAnalysisDataFromLogs('daily', [current], [createEmptyDay('2026-12-28')], new Date('2026-12-30T09:00:00'));
+    await requestLlmAnalysis({ llmBaseUrl: baseUrl, llmApiKey: 'test-key', llmModel: 'virtual-alpha' }, data, () => 0);
+    const requestBody = JSON.parse(requests.at(-1).body);
+    const userPrompt = requestBody.messages[1].content;
+    expect(userPrompt).toContain('Visual Studio Code');
+    expect(userPrompt).toContain('"dataMode":"local"');
+    expect(userPrompt).toContain('"activeSeconds":3600');
+    expect(userPrompt).not.toContain('机密需求文档.docx');
+    expect(userPrompt).not.toContain('private-segment');
+    expect(userPrompt).not.toContain('"segments"');
   });
 });
