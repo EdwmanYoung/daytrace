@@ -10,7 +10,8 @@ import { classifyActivity, FocusAutoStartGate, localDateKey, shouldTreatAsIdle, 
 import { shouldShowFloatingTimer, shouldShowForcedBreak } from '../shared/window-state.js';
 import { createInitialTimer } from '../shared/defaults.js';
 import { createAnalysisDataFromLogs, createLocalAnalysisReport, getAnalysisDateRanges, getDueReportKind, getReportScheduleKey } from '../shared/analysis.js';
-import { fetchLlmModels, requestLlmAnalysis } from './llm.mjs';
+import { fetchLlmModels, requestDailyQuote, requestLlmAnalysis } from './llm.mjs';
+import { createLocalDailyQuote, normalizeMottoText, resolveDailyQuote } from '../shared/daily-quote.js';
 import { presentActivity, presentDayLog } from './activity-presentation.mjs';
 import { defaultFloatBounds, floatContentSize, restoreFloatBounds, snapFloatBounds } from './float-window.mjs';
 
@@ -35,6 +36,7 @@ const focusGate = new FocusAutoStartGate();
 const foregroundCollector = new ActivityCollector();
 let polling = false;
 let reportGenerating = false;
+let dailyQuotePromise = null;
 let lastMarkdownSave = 0;
 let lastActivitySave = 0;
 let trackingGeneration = 0;
@@ -71,6 +73,14 @@ function notify(title, body, onClick) {
   notification.show();
 }
 
+function currentDailyQuote() {
+  return resolveDailyQuote({
+    date: localDateKey(),
+    mottoText: store.settings.mottoText,
+    cached: store.dailyQuote,
+  });
+}
+
 function snapshot() {
   return {
     settings: store.publicSettings(),
@@ -79,6 +89,7 @@ function snapshot() {
     currentActivity: presentActivity(currentActivity),
     logs: store.summaries(),
     reports: store.reports,
+    dailyQuote: currentDailyQuote(),
     dataPath: store.root,
     isDesktop: true,
     activityPermission: activityPermission(),
@@ -200,6 +211,7 @@ async function recordActivity() {
     const date = localDateKey(now);
     if (date !== store.today.date) {
       await store.rollover(date);
+      await ensureDailyQuote();
       currentSegment = null;
     }
 
@@ -262,6 +274,56 @@ async function recordActivity() {
   } finally {
     polling = false;
   }
+}
+
+async function ensureDailyQuote(refresh = false) {
+  const date = localDateKey();
+  if (normalizeMottoText(store.settings.mottoText)) return currentDailyQuote();
+  if (dailyQuotePromise) return dailyQuotePromise;
+  const cached = currentDailyQuote();
+  if (!refresh && store.dailyQuote?.date === date && ['llm', 'local'].includes(store.dailyQuote?.source)) return cached;
+
+  const fallback = createLocalDailyQuote(date);
+  store.dailyQuote = fallback;
+  const canRequest = store.settings.llmBaseUrl && store.apiKeys.value && store.settings.llmModel;
+  if (!canRequest) {
+    try { await store.saveDailyQuote(fallback); } catch (error) { console.error('Save daily quote failed:', error); }
+    return fallback;
+  }
+
+  dailyQuotePromise = (async () => {
+    try { await store.saveDailyQuote(fallback); } catch (error) { console.error('Save daily quote failed:', error); }
+    try {
+      const result = await requestDailyQuote({ ...store.settings, llmApiKey: store.apiKeys.value });
+      const quote = {
+        date,
+        text: result.text,
+        source: 'llm',
+        model: result.model,
+        generatedAt: new Date().toISOString(),
+      };
+      // 请求期间切换日期或填写自定义座右铭时，不覆盖更新后的选择。
+      if (date === localDateKey() && !normalizeMottoText(store.settings.mottoText)) {
+        await store.saveDailyQuote(quote);
+        return quote;
+      }
+    } catch (error) {
+      console.error('Daily quote generation failed:', error instanceof Error ? error.message : error);
+    }
+    return currentDailyQuote();
+  })();
+  try {
+    return await dailyQuotePromise;
+  } finally {
+    dailyQuotePromise = null;
+  }
+}
+
+async function refreshDailyQuote() {
+  const previous = store.dailyQuote;
+  const quote = await ensureDailyQuote();
+  if (previous?.date !== quote.date || previous?.text !== quote.text || previous?.source !== quote.source) broadcast();
+  return quote;
 }
 
 async function generateAnalysis(kind, scheduled = false, scheduleKey = null) {
@@ -339,6 +401,7 @@ function sanitizeSettings(patch) {
   for (const [key, maxLength] of Object.entries({ llmBaseUrl: 1000, llmApiKey: 500, llmModel: 200 })) {
     if (key in next) next[key] = String(next[key] || '').trim().slice(0, maxLength);
   }
+  if ('mottoText' in next) next.mottoText = normalizeMottoText(next.mottoText);
   return next;
 }
 
@@ -357,6 +420,9 @@ async function applySettings(patch) {
   }
   await store.saveSettings();
   await store.saveTimer();
+  const llmChanged = hasApiKeyUpdate || previous.llmBaseUrl !== store.settings.llmBaseUrl || previous.llmModel !== store.settings.llmModel;
+  const mottoChanged = previous.mottoText !== store.settings.mottoText;
+  if (llmChanged || mottoChanged) await ensureDailyQuote(llmChanged);
   syncFloatWindow();
   broadcast();
   return snapshot();
@@ -674,6 +740,7 @@ if (gotLock) {
     createTray();
     if (!process.argv.includes(backgroundLaunch)) await createWindow();
     syncWindows();
+    void refreshDailyQuote().catch((error) => console.error('Refresh daily quote failed:', error));
     powerMonitor.on('suspend', () => {
       resetActivity();
       void store.saveDay(true).catch((error) => console.error('Save on suspend failed:', error));
@@ -691,7 +758,10 @@ if (gotLock) {
       }
     }, 1000);
     setInterval(recordActivity, ACTIVITY_INTERVAL_MS);
-    setInterval(() => void runScheduledReports(), 30_000);
+    setInterval(() => {
+      void runScheduledReports();
+      void refreshDailyQuote().catch((error) => console.error('Refresh daily quote failed:', error));
+    }, 30_000);
     await recordActivity();
     await runScheduledReports();
   });

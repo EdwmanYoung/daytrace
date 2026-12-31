@@ -53,6 +53,14 @@ export interface LlmConnection {
   apiKey: string;
 }
 
+export interface DailyQuote {
+  date: string;
+  text: string;
+  source: 'custom' | 'llm' | 'local';
+  model: string;
+  generatedAt: string;
+}
+
 export interface Settings {
   trackingEnabled: boolean;
   autoPomodoro: boolean;
@@ -75,6 +83,7 @@ export interface Settings {
   llmApiKey: string;
   llmApiKeyConfigured: boolean;
   llmModel: string;
+  mottoText: string;
   learningApps: string[];
   focusKeywords: string[];
 }
@@ -118,6 +127,7 @@ export interface AppSnapshot {
   currentActivity: CurrentActivity | null;
   logs: LogSummary[];
   reports: AnalysisReport[];
+  dailyQuote: DailyQuote;
   dataPath: string;
   isDesktop: boolean;
   activityPermission: ActivityPermissionState;

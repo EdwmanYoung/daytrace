@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Maximize2, Minimize2, Minus, X } from 'lucide-react';
+import { Maximize2, Minimize2, Minus, Quote, X } from 'lucide-react';
 import { api } from './lib/api';
 import DaytraceLogo from './DaytraceLogo';
+import type { DailyQuote } from '../shared/types';
 
-export default function TitleBar({ pageLabel, isDesktop }: { pageLabel: string; isDesktop: boolean }) {
+export default function TitleBar({ pageLabel, isDesktop, dailyQuote }: { pageLabel: string; isDesktop: boolean; dailyQuote: DailyQuote }) {
   const [maximized, setMaximized] = useState(false);
+  const quoteSource = dailyQuote.source === 'custom' ? '自定义座右铭' : dailyQuote.source === 'llm' ? `每日一句 · ${dailyQuote.model}` : '每日一句 · 本地短句';
 
   const control = async (action: 'minimize' | 'maximize' | 'close') => {
     if (!isDesktop) return;
@@ -28,7 +30,7 @@ export default function TitleBar({ pageLabel, isDesktop }: { pageLabel: string; 
         <span className="titlebar-live"><i />LOCAL</span>
         <span className="titlebar-divider">/</span>
         <span>{pageLabel}</span>
-        <small>本地时间，清晰可循</small>
+        <small className="titlebar-quote" title={`${dailyQuote.text}\n${quoteSource}`}><Quote size={11} /><span>{dailyQuote.text}</span></small>
       </div>
       {isDesktop ? (
         <div className="window-controls">

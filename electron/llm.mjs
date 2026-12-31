@@ -1,4 +1,5 @@
 import { createAnalysisPrompt, selectAnalysisRole } from './analysis-lenses.mjs';
+import { cleanGeneratedQuote } from '../shared/daily-quote.js';
 
 const REQUEST_TIMEOUT = 20_000;
 const ANALYSIS_TIMEOUT = 60_000;
@@ -49,6 +50,33 @@ export async function fetchLlmModels(config) {
   const payload = await request(`${base}/models`, { headers: headers(apiKey) }, REQUEST_TIMEOUT);
   if (!Array.isArray(payload?.data)) throw new Error('接口未返回 OpenAI 兼容的模型列表');
   return [...new Set(payload.data.map((item) => String(item?.id || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+}
+
+export async function requestDailyQuote(settings) {
+  const base = normalizeOpenAiBaseUrl(settings.llmBaseUrl);
+  const apiKey = String(settings.llmApiKey || '').trim();
+  const model = String(settings.llmModel || '').trim();
+  if (!apiKey || !model) throw new Error('请先保存 API Key 并选择默认模型');
+  const payload = await request(`${base}/chat/completions`, {
+    method: 'POST',
+    headers: headers(apiKey, true),
+    body: JSON.stringify({
+      model,
+      temperature: 0.9,
+      max_tokens: 120,
+      messages: [
+        {
+          role: 'system',
+          content: '你是一位克制、清澈的中文文字编辑。只输出一句适合放在桌面效率软件标题栏的原创中文短句，不超过 36 个汉字。语气温和、具体、有行动感，不要鸡汤口号，不要解释，不要序号，不要引号，不要换行，不提及用户数据。',
+        },
+        { role: 'user', content: '请生成今天的每日一句。不要复述本提示，只返回短句本身。' },
+      ],
+    }),
+  }, REQUEST_TIMEOUT);
+  const content = payload?.choices?.[0]?.message?.content;
+  const text = cleanGeneratedQuote(content);
+  if (!text) throw new Error('模型未返回有效短句');
+  return { text, model: String(payload.model || model) };
 }
 
 export async function requestLlmAnalysis(settings, data, randomIndex) {

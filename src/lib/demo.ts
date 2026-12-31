@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, createEmptyDay } from '../../shared/defaults.js';
 import { localDateKey } from '../../shared/focus.js';
 import type { ActivitySegment, AppSnapshot, DayLog, LogSummary } from '../../shared/types';
 import { createLocalAnalysisReport, createVirtualAnalysisData } from '../../shared/analysis.js';
+import { createLocalDailyQuote } from '../../shared/daily-quote.js';
 
 function at(hour: number, minute: number, offsetDays = 0): Date {
   const date = new Date();
@@ -107,6 +108,7 @@ export function createDemoSnapshot(): AppSnapshot {
       createLocalAnalysisReport(createVirtualAnalysisData('daily'), { scheduled: true }),
       createLocalAnalysisReport(createVirtualAnalysisData('weekly'), { scheduled: true }),
     ],
+    dailyQuote: createLocalDailyQuote(today.date),
     dataPath: '浏览器预览数据',
     isDesktop: false,
     activityPermission: { required: false, granted: true },

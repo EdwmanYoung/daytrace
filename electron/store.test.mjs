@@ -79,6 +79,18 @@ describe('本地设置安全存储', () => {
     expect(store.publicSettings().llmApiKeyConfigured).toBe(false);
   });
 
+  it('按日期保存并恢复每日一句缓存', async () => {
+    const root = await createRoot();
+    const store = new LocalStore(root, new ApiKeyVault(protector));
+    await store.init();
+    const quote = { date: '2026-12-31', text: '把此刻，过成值得记住的一页。', source: 'llm', model: 'test-model', generatedAt: '2026-12-31T01:00:00.000Z' };
+    await store.saveDailyQuote(quote);
+    const restored = new LocalStore(root, new ApiKeyVault(protector));
+    await restored.init();
+    expect(restored.dailyQuote).toEqual(quote);
+    expect(JSON.parse(await fs.readFile(store.dailyQuoteFile, 'utf8'))).toEqual(quote);
+  });
+
   it('读取并保留真实本地分析报告', async () => {
     const root = await createRoot();
     const store = new LocalStore(root, new ApiKeyVault(protector));

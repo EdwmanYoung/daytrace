@@ -84,6 +84,7 @@ export class LocalStore {
     this.settingsFile = path.join(this.root, 'settings.json');
     this.timerFile = path.join(this.root, 'timer.json');
     this.scheduleFile = path.join(this.root, 'analysis-schedule.json');
+    this.dailyQuoteFile = path.join(this.root, 'daily-quote.json');
     this.floatWindowFile = path.join(this.root, 'float-window.json');
     this.settings = { ...DEFAULT_SETTINGS };
     this.timer = createInitialTimer(this.settings);
@@ -91,6 +92,7 @@ export class LocalStore {
     this.logSummaries = new Map();
     this.reports = [];
     this.scheduleState = { lastRuns: {} };
+    this.dailyQuote = null;
     this.floatWindowState = null;
     this.dayWrites = Promise.resolve();
   }
@@ -119,6 +121,7 @@ export class LocalStore {
     this.timer = savedTimer ? { ...createInitialTimer(this.settings), ...savedTimer, status: savedTimer.status === 'running' ? 'paused' : savedTimer.status } : createInitialTimer(this.settings);
     this.today = await this.loadDay(localDateKey());
     this.scheduleState = await readJson(this.scheduleFile, { lastRuns: {} });
+    this.dailyQuote = await readJson(this.dailyQuoteFile, null);
     this.floatWindowState = await readJson(this.floatWindowFile, null);
     await this.refreshLogSummaries();
     await this.refreshReports();
@@ -189,6 +192,11 @@ export class LocalStore {
 
   async saveTimer() {
     await atomicWrite(this.timerFile, JSON.stringify(this.timer, null, 2));
+  }
+
+  async saveDailyQuote(quote) {
+    this.dailyQuote = quote;
+    await atomicWrite(this.dailyQuoteFile, JSON.stringify(quote, null, 2));
   }
 
   async saveFloatWindow(state) {

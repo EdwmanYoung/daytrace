@@ -2,6 +2,7 @@ import { tickTimer } from '../../shared/focus.js';
 import type { AnalysisKind, AppSnapshot, DayLog, DaytraceApi, Settings, TimerSnapshot } from '../../shared/types';
 import { createLocalAnalysisReport, createVirtualAnalysisData } from '../../shared/analysis.js';
 import { createDemoDay, createDemoSnapshot } from './demo';
+import { resolveDailyQuote } from '../../shared/daily-quote.js';
 
 const STORAGE_KEY = 'daytrace-preview-v1';
 
@@ -21,6 +22,11 @@ class BrowserApi implements DaytraceApi {
     }
     this.state.settings.llmApiKey = '';
     this.state.settings.llmApiKeyConfigured = false;
+    this.state.dailyQuote = resolveDailyQuote({
+      date: this.state.today.date,
+      mottoText: this.state.settings.mottoText,
+      cached: this.state.dailyQuote,
+    });
   }
 
   private persist() {
@@ -55,6 +61,13 @@ class BrowserApi implements DaytraceApi {
   async updateSettings(patch: Partial<Settings>) {
     const configured = Object.hasOwn(patch, 'llmApiKey') ? Boolean(patch.llmApiKey) : this.state.settings.llmApiKeyConfigured;
     this.state.settings = { ...this.state.settings, ...patch, llmApiKey: '', llmApiKeyConfigured: configured };
+    if (Object.hasOwn(patch, 'mottoText')) {
+      this.state.dailyQuote = resolveDailyQuote({
+        date: this.state.today.date,
+        mottoText: this.state.settings.mottoText,
+        cached: this.state.dailyQuote,
+      });
+    }
     this.emit();
     return this.getSnapshot();
   }

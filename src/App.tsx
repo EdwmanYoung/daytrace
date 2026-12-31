@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight, ArrowUp, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Check,
   CircleEllipsis, Clock3, FileText, FolderOpen, Gauge, Leaf, ListFilter,
-  MessageCircleMore, Moon, Pause, Play, Plus, RotateCcw, Settings2, ShieldCheck,
+  MessageCircleMore, Moon, Pause, Play, Plus, Quote, RotateCcw, Settings2, ShieldCheck,
   SkipForward, SlidersHorizontal, Sparkles, SquareActivity, TimerReset, X, ShieldAlert, ExternalLink,
 } from 'lucide-react';
 import { api } from './lib/api';
@@ -12,6 +12,8 @@ import DaytraceLogo from './DaytraceLogo';
 import AnalysisPage from './AnalysisPage';
 import LlmSettings from './LlmSettings';
 import { formatDuration } from '../shared/focus.js';
+import { createDayRhythm } from '../shared/day-rhythm.js';
+import { MAX_MOTTO_LENGTH, normalizeMottoText } from '../shared/daily-quote.js';
 import { createWeeklySummary } from '../shared/week.js';
 import type { WeeklySummary } from '../shared/week.js';
 import type { ActivityCategory, AnalysisKind, AnalysisReport, AppSnapshot, DayLog, Settings } from '../shared/types';
@@ -150,6 +152,9 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings, on
   const visibleSegments = segments.slice(0, visibleCount);
   const focusElapsed = currentActivity?.focusSince ? Math.floor((Date.now() - new Date(currentActivity.focusSince).getTime()) / 1000) : 0;
   const focusProgress = Math.min(100, focusElapsed / (settings.focusThresholdMinutes * 60) * 100);
+  const rhythm = useMemo(() => createDayRhythm(today), [today]);
+  const rhythmMaxSeconds = Math.max(...rhythm.map((item) => item.activeSeconds), 1);
+  const currentHour = new Date().getHours();
 
   useEffect(() => setVisibleCount(8), [today.date, filter]);
 
@@ -187,6 +192,21 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings, on
         <div><span>今日活跃</span><strong>{formatDuration(today.totalActiveSeconds)}</strong><small><SquareActivity size={13} /> {today.segments.length} 段活动</small></div>
         <div><span>专注时间</span><strong>{formatDuration(today.totalFocusSeconds)}</strong><small><Leaf size={13} /> 占活跃时间 {today.totalActiveSeconds ? Math.round(today.totalFocusSeconds / today.totalActiveSeconds * 100) : 0}%</small></div>
         <div><span>完成番茄钟</span><strong>{today.pomodoros.length}<em> 个</em></strong><small><Check size={13} /> 累计 {today.pomodoros.reduce((sum, item) => sum + item.minutes, 0)} 分钟</small></div>
+        <div className="daily-rhythm" role="img" aria-label="今日每小时活动柱状图">
+          <div className="daily-rhythm-heading"><span>今日节奏</span><div className="daily-rhythm-legend"><span><i />专注</span><span><i />其他活动</span></div></div>
+          <div className="daily-rhythm-chart">
+            {rhythm.map((item) => {
+              const hourLabel = `${String(item.hour).padStart(2, '0')}:00—${String((item.hour + 1) % 24).padStart(2, '0')}:00`;
+              return <div className={`daily-hour ${item.hour === currentHour ? 'current' : ''}`} key={item.hour} title={`${hourLabel} · 活跃 ${formatDuration(item.activeSeconds)} · 专注 ${formatDuration(item.focusSeconds)}`}>
+                <div className="daily-bar-track">
+                  <i className="daily-active-bar" style={{ height: `${item.activeSeconds / rhythmMaxSeconds * 100}%`, minHeight: item.activeSeconds ? 3 : 0 }} />
+                  <i className="daily-focus-bar" style={{ height: `${item.focusSeconds / rhythmMaxSeconds * 100}%`, minHeight: item.focusSeconds ? 3 : 0 }} />
+                </div>
+                <span>{[0, 6, 12, 18, 23].includes(item.hour) ? `${String(item.hour).padStart(2, '0')}时` : ''}</span>
+              </div>;
+            })}
+          </div>
+        </div>
       </section>
 
       <div className="dashboard-grid">
@@ -375,11 +395,60 @@ function NumberSetting({ label, description, value, min, max, unit, onChange }: 
   return <div className="setting-row"><div><h3>{label}</h3><p>{description}</p></div><label className="number-input"><input type="number" min={min} max={max} value={value} onChange={(event) => onChange(Math.max(min, Math.min(max, Number(event.target.value) || min)))} /><span>{unit}</span></label></div>;
 }
 
+function MottoSettings({ snapshot, updateSettings, onToast }: { snapshot: AppSnapshot; updateSettings: (patch: Partial<Settings>) => Promise<void>; onToast: (message: string) => void }) {
+  const [draft, setDraft] = useState(snapshot.settings.mottoText);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setDraft(snapshot.settings.mottoText), [snapshot.settings.mottoText]);
+  const normalized = normalizeMottoText(draft);
+  const dirty = normalized !== snapshot.settings.mottoText;
+  const sourceText = snapshot.dailyQuote.source === 'custom'
+    ? '正在显示你的座右铭'
+    : snapshot.dailyQuote.source === 'llm'
+      ? `今日由 ${snapshot.dailyQuote.model} 生成`
+      : snapshot.settings.llmApiKeyConfigured && snapshot.settings.llmModel
+        ? '模型暂不可用，今日显示本地短句'
+        : '配置模型后，将每天自动生成一句';
+
+  const save = async () => {
+    if (!dirty || saving) return;
+    setSaving(true);
+    try {
+      await updateSettings({ mottoText: normalized });
+      onToast(normalized ? '座右铭已保存并显示在标题栏' : '已恢复每日一句');
+    } catch (error) {
+      onToast(error instanceof Error ? error.message : '每日一句设置保存失败');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <section className="settings-group motto-settings">
+      <div className="settings-group-heading"><Quote size={19} /><div><h2>每日一句</h2><p>在标题栏留一句与你同行的话</p></div></div>
+      <div className="setting-block">
+        <div className="setting-description"><h3>我的座右铭</h3><p>填写后固定显示；留空时由已配置的模型每天生成。未配置或暂不可用时使用本地短句，生成请求不包含活动日志。</p></div>
+        <div className="motto-editor">
+          <input
+            value={draft}
+            maxLength={MAX_MOTTO_LENGTH}
+            placeholder="写一句留给自己的话；留空则每日自动生成"
+            aria-label="自定义座右铭"
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') void save(); }}
+          />
+          <div className="motto-editor-footer"><span>{draft.length} / {MAX_MOTTO_LENGTH} · {sourceText}</span><button className="secondary-button" disabled={!dirty || saving} onClick={() => void save()}>{saving ? '保存中…' : '保存短句'}</button></div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function SettingsPage({ snapshot, updateSettings, onOpenData, onToast }: { snapshot: AppSnapshot; updateSettings: (patch: Partial<Settings>) => Promise<void>; onOpenData: () => void; onToast: (message: string) => void }) {
   const { settings } = snapshot;
   return (
     <div className="page settings-page">
       <header className="page-header"><div><span className="eyebrow">PREFERENCES</span><h1>按你的方式工作。</h1><p>调整节奏、模型连接、通知和数据存储方式。</p></div></header>
+      <MottoSettings snapshot={snapshot} updateSettings={updateSettings} onToast={onToast} />
       <LlmSettings settings={settings} updateSettings={updateSettings} onToast={onToast} />
       <section className="settings-group">
         <div className="settings-group-heading"><TimerReset size={19} /><div><h2>番茄钟节奏</h2><p>每个阶段都可以按需要调整</p></div></div>
@@ -480,7 +549,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      <TitleBar pageLabel={navItems.find((item) => item.id === page)?.label || '迹刻'} isDesktop={snapshot.isDesktop} />
+      <TitleBar pageLabel={navItems.find((item) => item.id === page)?.label || '迹刻'} isDesktop={snapshot.isDesktop} dailyQuote={snapshot.dailyQuote} />
       <aside className="sidebar">
         <button className="brand" onClick={() => setPage('today')} aria-label="迹刻首页">
           <DaytraceLogo />

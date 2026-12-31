@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer } from 'node:http';
 import { createAnalysisDataFromLogs, createVirtualAnalysisData } from '../shared/analysis.js';
 import { createEmptyDay } from '../shared/defaults.js';
-import { fetchLlmModels, normalizeOpenAiBaseUrl, requestLlmAnalysis } from './llm.mjs';
+import { fetchLlmModels, normalizeOpenAiBaseUrl, requestDailyQuote, requestLlmAnalysis } from './llm.mjs';
 
 let server;
 let baseUrl;
@@ -18,7 +18,8 @@ beforeAll(async () => {
       if (request.url === '/v1/models') {
         response.end(JSON.stringify({ data: [{ id: 'virtual-beta' }, { id: 'virtual-alpha' }] }));
       } else if (request.url === '/v1/chat/completions') {
-        response.end(JSON.stringify({ model: 'virtual-alpha', choices: [{ message: { content: '## 活动分析\n测试报告内容' } }] }));
+        const isQuote = body.includes('桌面效率软件标题栏');
+        response.end(JSON.stringify({ model: 'virtual-alpha', choices: [{ message: { content: isQuote ? '每日一句：“把此刻，过成值得记住的一页。”\n补充说明' : '## 活动分析\n测试报告内容' } }] }));
       } else {
         response.statusCode = 404;
         response.end(JSON.stringify({ error: { message: 'not found' } }));
@@ -59,6 +60,17 @@ describe('OpenAI 兼容接口', () => {
     expect(requestBody.messages[0].content).not.toContain('虚拟数据');
     expect(requestBody.messages[1].content).toContain('请生成昨日活动分析');
     expect(requestBody.messages[1].content).not.toContain('focus.ts —');
+  });
+
+  it('生成每日一句时不发送活动数据，并清理模型附加内容', async () => {
+    const result = await requestDailyQuote({ llmBaseUrl: baseUrl, llmApiKey: 'test-key', llmModel: 'virtual-alpha' });
+    expect(result).toEqual({ text: '把此刻，过成值得记住的一页。', model: 'virtual-alpha' });
+    const requestBody = JSON.parse(requests.at(-1).body);
+    expect(requestBody.temperature).toBe(0.9);
+    expect(requestBody.messages).toHaveLength(2);
+    expect(JSON.stringify(requestBody)).not.toContain('segments');
+    expect(JSON.stringify(requestBody)).not.toContain('活动日志');
+    expect(JSON.stringify(requestBody)).not.toContain('窗口标题');
   });
 
   it('真实日志请求只包含聚合数据，不包含窗口标题或活动片段', async () => {
