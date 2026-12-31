@@ -407,7 +407,7 @@ function MottoSettings({ snapshot, updateSettings, onToast }: { snapshot: AppSna
     ? '正在显示你的座右铭'
     : snapshot.dailyQuote.source === 'llm'
       ? `由 ${snapshot.dailyQuote.model} 于 ${generatedTime} 生成`
-      : snapshot.settings.llmApiKeyConfigured && snapshot.settings.llmModel
+      : snapshot.settings.llmBaseUrl && snapshot.settings.llmApiKeyConfigured && snapshot.settings.llmModel
         ? '模型暂不可用，当前显示内置短句'
         : '当前显示内置短句；配置模型后可自动生成';
 
@@ -457,7 +457,7 @@ function MottoSettings({ snapshot, updateSettings, onToast }: { snapshot: AppSna
         </div>
       </div>
       <div className="setting-block">
-        <div className="setting-description"><h3>我的座右铭</h3><p>填写后固定显示；留空时按所选方式由模型生成。未配置、网络异常或额度不足时使用内置短句，生成请求不包含活动日志。</p></div>
+        <div className="setting-description"><h3>我的座右铭</h3><p>填写后固定显示；留空时按所选方式由模型生成。每日一句与下方 LLM 智能分析共用 API 地址、API Key 和默认模型；未配置、网络异常或额度不足时使用内置短句，生成请求不包含活动日志。</p></div>
         <div className="motto-editor">
           <input
             value={draft}

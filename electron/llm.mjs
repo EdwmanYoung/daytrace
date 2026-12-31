@@ -52,11 +52,24 @@ export async function fetchLlmModels(config) {
   return [...new Set(payload.data.map((item) => String(item?.id || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }
 
-export async function requestDailyQuote(settings) {
-  const base = normalizeOpenAiBaseUrl(settings.llmBaseUrl);
-  const apiKey = String(settings.llmApiKey || '').trim();
-  const model = String(settings.llmModel || '').trim();
+export function hasCompleteLlmConfig(settings) {
+  return Boolean(
+    String(settings?.llmBaseUrl || '').trim()
+    && String(settings?.llmApiKey || '').trim()
+    && String(settings?.llmModel || '').trim()
+  );
+}
+
+export function resolveLlmConfig(settings) {
+  const baseUrl = normalizeOpenAiBaseUrl(settings?.llmBaseUrl);
+  const apiKey = String(settings?.llmApiKey || '').trim();
+  const model = String(settings?.llmModel || '').trim();
   if (!apiKey || !model) throw new Error('请先保存 API Key 并选择默认模型');
+  return { baseUrl, apiKey, model };
+}
+
+export async function requestDailyQuote(settings) {
+  const { baseUrl: base, apiKey, model } = resolveLlmConfig(settings);
   const payload = await request(`${base}/chat/completions`, {
     method: 'POST',
     headers: headers(apiKey, true),
@@ -80,10 +93,7 @@ export async function requestDailyQuote(settings) {
 }
 
 export async function requestLlmAnalysis(settings, data, randomIndex) {
-  const base = normalizeOpenAiBaseUrl(settings.llmBaseUrl);
-  const apiKey = String(settings.llmApiKey || '').trim();
-  const model = String(settings.llmModel || '').trim();
-  if (!apiKey || !model) throw new Error('请先保存 API Key 并选择默认模型');
+  const { baseUrl: base, apiKey, model } = resolveLlmConfig(settings);
   const role = selectAnalysisRole(randomIndex);
   const prompt = createAnalysisPrompt(data, role);
   const payload = await request(`${base}/chat/completions`, {

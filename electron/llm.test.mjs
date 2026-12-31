@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer } from 'node:http';
 import { createAnalysisDataFromLogs, createVirtualAnalysisData } from '../shared/analysis.js';
 import { createEmptyDay } from '../shared/defaults.js';
-import { fetchLlmModels, normalizeOpenAiBaseUrl, requestDailyQuote, requestLlmAnalysis } from './llm.mjs';
+import { fetchLlmModels, hasCompleteLlmConfig, normalizeOpenAiBaseUrl, requestDailyQuote, requestLlmAnalysis, resolveLlmConfig } from './llm.mjs';
 
 let server;
 let baseUrl;
@@ -40,7 +40,29 @@ describe('OpenAI 兼容接口', () => {
     expect(normalizeOpenAiBaseUrl('example.com/v1/models')).toBe('https://example.com/v1');
   });
 
+  it('每日一句与智能分析共用同一套接口、密钥和默认模型', async () => {
+    const sharedSettings = {
+      llmBaseUrl: `${baseUrl}/chat/completions`,
+      llmApiKey: ' test-key ',
+      llmModel: ' virtual-beta ',
+    };
+    expect(hasCompleteLlmConfig(sharedSettings)).toBe(true);
+    expect(hasCompleteLlmConfig({ ...sharedSettings, llmModel: '' })).toBe(false);
+    expect(resolveLlmConfig(sharedSettings)).toEqual({ baseUrl, apiKey: 'test-key', model: 'virtual-beta' });
+
+    await requestDailyQuote(sharedSettings);
+    await requestLlmAnalysis(sharedSettings, createVirtualAnalysisData('daily', new Date('2026-12-30T09:00:00')), () => 0);
+    const sharedRequests = requests.slice(-2);
+    expect(sharedRequests).toHaveLength(2);
+    for (const item of sharedRequests) {
+      expect(item.url).toBe('/v1/chat/completions');
+      expect(item.authorization).toBe('Bearer test-key');
+      expect(JSON.parse(item.body).model).toBe('virtual-beta');
+    }
+  });
+
   it('获取模型并使用默认模型与指定随机角色风格生成活动分析', async () => {
+    const requestStart = requests.length;
     const models = await fetchLlmModels({ baseUrl, apiKey: 'test-key' });
     expect(models).toEqual(['virtual-alpha', 'virtual-beta']);
     const result = await requestLlmAnalysis(
@@ -51,9 +73,10 @@ describe('OpenAI 兼容接口', () => {
     expect(result.content).toContain('活动分析');
     expect(result.role).toBe('白塔');
     expect(result.pathway).toBe('阅读者');
-    expect(requests.map((item) => item.url)).toEqual(['/v1/models', '/v1/chat/completions']);
-    expect(requests.every((item) => item.authorization === 'Bearer test-key')).toBe(true);
-    const requestBody = JSON.parse(requests[1].body);
+    const currentRequests = requests.slice(requestStart);
+    expect(currentRequests.map((item) => item.url)).toEqual(['/v1/models', '/v1/chat/completions']);
+    expect(currentRequests.every((item) => item.authorization === 'Bearer test-key')).toBe(true);
+    const requestBody = JSON.parse(currentRequests[1].body);
     expect(requestBody.temperature).toBe(0.3);
     expect(requestBody.messages[0].content).toContain('本次采用《诡秘之主》“白塔”途径的角色语言风格');
     expect(requestBody.messages[0].content).toContain('不虚构引文、出处、因果或学术结论');

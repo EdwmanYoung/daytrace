@@ -10,7 +10,7 @@ import { classifyActivity, FocusAutoStartGate, localDateKey, shouldTreatAsIdle, 
 import { shouldShowFloatingTimer, shouldShowForcedBreak } from '../shared/window-state.js';
 import { createInitialTimer } from '../shared/defaults.js';
 import { createAnalysisDataFromLogs, createLocalAnalysisReport, getAnalysisDateRanges, getDueReportKind, getReportScheduleKey } from '../shared/analysis.js';
-import { fetchLlmModels, requestDailyQuote, requestLlmAnalysis } from './llm.mjs';
+import { fetchLlmModels, hasCompleteLlmConfig, requestDailyQuote, requestLlmAnalysis } from './llm.mjs';
 import { createLocalDailyQuote, normalizeMottoText, resolveDailyQuote, shouldGenerateDailyQuote } from '../shared/daily-quote.js';
 import { presentActivity, presentDayLog } from './activity-presentation.mjs';
 import { defaultFloatBounds, floatContentSize, restoreFloatBounds, snapFloatBounds } from './float-window.mjs';
@@ -79,6 +79,10 @@ function currentDailyQuote() {
     mottoText: store.settings.mottoText,
     cached: store.dailyQuote,
   });
+}
+
+function sharedLlmSettings() {
+  return { ...store.settings, llmApiKey: store.apiKeys.value };
 }
 
 function snapshot() {
@@ -289,7 +293,8 @@ async function ensureDailyQuote(refresh = false, trigger = 'daily') {
     force: refresh,
   })) return cached;
 
-  const canRequest = store.settings.llmBaseUrl && store.apiKeys.value && store.settings.llmModel;
+  const llmSettings = sharedLlmSettings();
+  const canRequest = hasCompleteLlmConfig(llmSettings);
   if (!canRequest) {
     // 未配置模型时复用当天内置短句，避免每次打开窗口都重写同一份缓存。
     if (cached.date === date && cached.source === 'local') return cached;
@@ -304,7 +309,7 @@ async function ensureDailyQuote(refresh = false, trigger = 'daily') {
     try { await store.saveDailyQuote(fallback); } catch (error) { console.error('Save daily quote failed:', error); }
     try {
       // 实际生成请求同时验证网络、凭据和额度；任一环节失败都保留本地回退。
-      const result = await requestDailyQuote({ ...store.settings, llmApiKey: store.apiKeys.value });
+      const result = await requestDailyQuote(llmSettings);
       const quote = {
         date,
         text: result.text,
@@ -357,9 +362,10 @@ async function generateAnalysis(kind, scheduled = false, scheduleKey = null) {
       scheduled,
       note: store.apiKeys.restoreError || '未配置完整模型信息，由本地分析规则生成。',
     });
-    if (store.settings.llmBaseUrl && store.apiKeys.value && store.settings.llmModel) {
+    const llmSettings = sharedLlmSettings();
+    if (hasCompleteLlmConfig(llmSettings)) {
       try {
-        const result = await requestLlmAnalysis({ ...store.settings, llmApiKey: store.apiKeys.value }, data);
+        const result = await requestLlmAnalysis(llmSettings, data);
         report = {
           ...report,
           content: result.content,

@@ -72,14 +72,14 @@ export default function LlmSettings({ settings, updateSettings, onToast }: {
   };
 
   const modelOptions = [...new Set([...models, model].filter(Boolean))];
-  const connectionReady = Boolean(model && (apiKey.trim() || settings.llmApiKeyConfigured));
+  const connectionReady = Boolean(baseUrl.trim() && model && (apiKey.trim() || settings.llmApiKeyConfigured));
   return (
     <section className="settings-group llm-settings">
-      <div className="settings-group-heading"><Bot size={19} /><div><h2>LLM 智能分析</h2><p>OpenAI 兼容接口 · 自定义服务地址与默认模型</p></div><span className={`llm-state ${connectionReady ? 'ready' : ''}`}><i />{connectionReady ? '已配置' : '待配置'}</span></div>
+      <div className="settings-group-heading"><Bot size={19} /><div><h2>LLM 智能分析</h2><p>OpenAI 兼容接口 · 每日一句与智能分析共用同一套配置</p></div><span className={`llm-state ${connectionReady ? 'ready' : ''}`}><i />{connectionReady ? '已配置' : '待配置'}</span></div>
       <div className="llm-form-grid">
         <label className="llm-field llm-url"><span><Link2 size={13} />API 地址</span><input type="url" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="https://api.openai.com/v1" spellCheck={false} /><small>支持以 /v1 结尾的 OpenAI 兼容服务，也可直接粘贴 /chat/completions 地址。</small></label>
         <label className="llm-field"><span><KeyRound size={13} />API Key</span><input type="password" value={apiKey} onChange={(event) => setApiKey(event.target.value)} placeholder={settings.llmApiKeyConfigured ? '已加密保存，输入新密钥可替换' : 'sk-...'} autoComplete="new-password" spellCheck={false} /><small>桌面版使用系统安全存储加密保存，不回显完整密钥；留空则保留现有密钥。{settings.llmApiKeyConfigured && <button type="button" className="text-button llm-clear-key" disabled={saving} onClick={() => void clearApiKey()}>清除已保存密钥</button>}</small></label>
-        <div className="llm-field llm-model-field"><span><Bot size={13} />默认模型</span><div className="model-select-row"><select aria-label="默认模型" value={model} onChange={(event) => setModel(event.target.value)} disabled={!modelOptions.length}><option value="">{modelOptions.length ? '请选择模型' : '请先获取模型'}</option>{modelOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select><button className="secondary-button" disabled={loading || !baseUrl.trim() || (!apiKey.trim() && !settings.llmApiKeyConfigured)} onClick={() => void getModels()}><RefreshCw size={14} className={loading ? 'spin' : ''} />{loading ? '获取中…' : '获取模型'}</button></div><small>从 GET /models 获取列表，选择后作为分析默认模型。</small></div>
+        <div className="llm-field llm-model-field"><span><Bot size={13} />默认模型</span><div className="model-select-row"><select aria-label="默认模型" value={model} onChange={(event) => setModel(event.target.value)} disabled={!modelOptions.length}><option value="">{modelOptions.length ? '请选择模型' : '请先获取模型'}</option>{modelOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select><button className="secondary-button" disabled={loading || !baseUrl.trim() || (!apiKey.trim() && !settings.llmApiKeyConfigured)} onClick={() => void getModels()}><RefreshCw size={14} className={loading ? 'spin' : ''} />{loading ? '获取中…' : '获取模型'}</button></div><small>从 GET /models 获取列表，选择后同时用于每日一句与智能分析。</small></div>
       </div>
       <div className="llm-form-footer">
         <div className={`llm-connection-message ${status?.error ? 'error' : ''}`}>{status ? <span>{status.error ? '连接失败' : <Check size={13} />}{status.text}</span> : <span><ShieldCheck size={13} />分析仅发送脱敏后的活动汇总，不发送窗口标题或活动片段。</span>}</div>
