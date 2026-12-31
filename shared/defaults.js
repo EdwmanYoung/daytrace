@@ -1,6 +1,8 @@
 export const DEFAULT_SETTINGS = {
   trackingEnabled: true,
   autoPomodoro: true,
+  idleThresholdMinutes: 1,
+  smartIdleDetection: true,
   focusThresholdMinutes: 2,
   focusMinutes: 25,
   shortBreakMinutes: 5,

@@ -10,6 +10,14 @@ describe('Windows 活动采集编码', () => {
       .toEqual({ processId: 123, processName: '微信', title });
   });
 
+  it('读取真实音频播放状态并兼容旧版采集协议', () => {
+    expect(decodeActivityOutput(`123\t${encode('msedge')}\t${encode('课程视频')}\t1`))
+      .toEqual({ processId: 123, processName: 'msedge', title: '课程视频', audioPlaying: true });
+    expect(decodeActivityOutput(`123\t${encode('msedge')}\t${encode('已暂停')}\t0`).audioPlaying).toBe(false);
+    expect(decodeActivityOutput(`123\t${encode('Code')}\t${encode('main.ts')}`)).not.toHaveProperty('audioPlaying');
+    expect(() => decodeActivityOutput(`123\t${encode('Code')}\t${encode('main.ts')}\tyes`)).toThrow();
+  });
+
   it('区分无前台窗口、无标题窗口和截断或无效的消息', () => {
     expect(decodeActivityOutput('-')).toBeNull();
     expect(decodeActivityOutput(`123\t${encode('Code')}\t`).title).toBe('无标题窗口');

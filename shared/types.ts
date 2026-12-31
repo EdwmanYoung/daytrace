@@ -56,6 +56,8 @@ export interface LlmConnection {
 export interface Settings {
   trackingEnabled: boolean;
   autoPomodoro: boolean;
+  idleThresholdMinutes: number;
+  smartIdleDetection: boolean;
   focusThresholdMinutes: number;
   focusMinutes: number;
   shortBreakMinutes: number;

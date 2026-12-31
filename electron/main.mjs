@@ -6,7 +6,7 @@ import { LocalStore } from './store.mjs';
 import { ApiKeyVault } from './api-key-vault.mjs';
 import { ActivityCollector } from './activity-collector.mjs';
 import { ACTIVITY_INTERVAL_MS, recordActivitySample } from './activity-segments.mjs';
-import { classifyActivity, FocusAutoStartGate, localDateKey, tickTimer } from '../shared/focus.js';
+import { classifyActivity, FocusAutoStartGate, localDateKey, shouldTreatAsIdle, tickTimer } from '../shared/focus.js';
 import { shouldShowFloatingTimer, shouldShowForcedBreak } from '../shared/window-state.js';
 import { createInitialTimer } from '../shared/defaults.js';
 import { createAnalysisDataFromLogs, createLocalAnalysisReport, getAnalysisDateRanges, getDueReportKind, getReportScheduleKey } from '../shared/analysis.js';
@@ -204,10 +204,14 @@ async function recordActivity() {
     }
 
     if (generation !== trackingGeneration) return;
-    const idle = powerMonitor.getSystemIdleTime() >= 60;
-    if (idle) foregroundCollector.stop();
-    const sample = idle ? { processName: 'Idle', title: '离开电脑' } : await foregroundCollector.sample();
+    const systemIdleSeconds = powerMonitor.getSystemIdleTime();
+    const idleThresholdMinutes = Math.max(1, Number(store.settings.idleThresholdMinutes) || 1);
+    const idleCandidate = systemIdleSeconds >= idleThresholdMinutes * 60;
+    if (idleCandidate && !store.settings.smartIdleDetection) foregroundCollector.stop();
+    const foregroundSample = idleCandidate && !store.settings.smartIdleDetection ? null : await foregroundCollector.sample();
     if (generation !== trackingGeneration) return;
+    const idle = shouldTreatAsIdle(systemIdleSeconds, foregroundSample, store.settings);
+    const sample = idle ? { processName: 'Idle', title: '离开电脑' } : foregroundSample;
     if (!sample) {
       if (currentActivity) {
         resetActivity();
@@ -320,7 +324,7 @@ function sanitizeSettings(patch) {
   delete next.llmApiKeyEncrypted;
   delete next.llmApiKeyConfigured;
   const limits = {
-    focusThresholdMinutes: [1, 60], focusMinutes: [1, 120], shortBreakMinutes: [1, 60],
+    idleThresholdMinutes: [1, 120], focusThresholdMinutes: [1, 60], focusMinutes: [1, 120], shortBreakMinutes: [1, 60],
     longBreakMinutes: [1, 120], cyclesBeforeLongBreak: [2, 12],
   };
   for (const [key, [min, max]] of Object.entries(limits)) {
@@ -329,7 +333,7 @@ function sanitizeSettings(patch) {
   for (const key of ['learningApps', 'focusKeywords']) {
     if (key in next && Array.isArray(next[key])) next[key] = [...new Set(next[key].map((item) => String(item).trim()).filter(Boolean))].slice(0, 100);
   }
-  for (const key of ['trackingEnabled', 'autoPomodoro', 'launchOnStartup', 'showNotifications', 'showFloatingTimer', 'floatAlwaysOnTop', 'floatLocked', 'forceBreak', 'dailyAnalysisEnabled', 'weeklyAnalysisEnabled']) {
+  for (const key of ['trackingEnabled', 'autoPomodoro', 'smartIdleDetection', 'launchOnStartup', 'showNotifications', 'showFloatingTimer', 'floatAlwaysOnTop', 'floatLocked', 'forceBreak', 'dailyAnalysisEnabled', 'weeklyAnalysisEnabled']) {
     if (key in next) next[key] = Boolean(next[key]);
   }
   for (const [key, maxLength] of Object.entries({ llmBaseUrl: 1000, llmApiKey: 500, llmModel: 200 })) {

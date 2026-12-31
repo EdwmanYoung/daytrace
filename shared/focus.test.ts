@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SETTINGS } from './defaults.js';
-import { classifyActivity, FocusAutoStartGate, hasReachedFocusThreshold, tickTimer } from './focus.js';
+import { classifyActivity, FocusAutoStartGate, hasPassiveActivity, hasReachedFocusThreshold, shouldTreatAsIdle, tickTimer } from './focus.js';
 
 const settings = { ...DEFAULT_SETTINGS, focusThresholdMinutes: 2 };
 
@@ -23,6 +23,30 @@ describe('专注识别', () => {
     const start = '2026-12-30T08:00:00.000Z';
     expect(hasReachedFocusThreshold(start, new Date('2026-12-30T08:01:59.000Z'), 2)).toBe(false);
     expect(hasReachedFocusThreshold(start, new Date('2026-12-30T08:02:00.000Z'), 2)).toBe(true);
+  });
+});
+
+describe('空闲与被动活动识别', () => {
+  it('使用默认一分钟阈值并支持自定义分钟数', () => {
+    expect(shouldTreatAsIdle(59, null, settings)).toBe(false);
+    expect(shouldTreatAsIdle(60, null, settings)).toBe(true);
+    const customized = { ...settings, idleThresholdMinutes: 5 };
+    expect(shouldTreatAsIdle(299, null, customized)).toBe(false);
+    expect(shouldTreatAsIdle(300, null, customized)).toBe(true);
+  });
+
+  it('音频播放时继续记录，关闭防误判后仍按无输入判定', () => {
+    const playing = { title: '课程视频', audioPlaying: true };
+    expect(hasPassiveActivity(playing)).toBe(true);
+    expect(shouldTreatAsIdle(3600, playing, settings)).toBe(false);
+    expect(shouldTreatAsIdle(3600, playing, { ...settings, smartIdleDetection: false })).toBe(true);
+  });
+
+  it('识别明确会议窗口，但普通应用标题不会阻止空闲', () => {
+    expect(shouldTreatAsIdle(3600, { title: 'Zoom Meeting', audioPlaying: false }, settings)).toBe(false);
+    expect(shouldTreatAsIdle(3600, { title: '项目周会 · 视频会议', audioPlaying: false }, settings)).toBe(false);
+    expect(shouldTreatAsIdle(3600, { title: 'Microsoft Teams', audioPlaying: false }, settings)).toBe(true);
+    expect(shouldTreatAsIdle(3600, { title: '静态阅读页面', audioPlaying: false }, settings)).toBe(true);
   });
 });
 

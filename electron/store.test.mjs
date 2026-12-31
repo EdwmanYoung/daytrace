@@ -35,6 +35,8 @@ describe('本地设置安全存储', () => {
     expect(JSON.parse(persisted).llmApiKey).toBeUndefined();
     expect(JSON.parse(persisted).llmApiKeyEncrypted).toMatch(/^safeStorage:v1:/);
     expect(store.settings.focusMinutes).toBe(30);
+    expect(store.settings.idleThresholdMinutes).toBe(1);
+    expect(store.settings.smartIdleDetection).toBe(true);
     expect(store.apiKeys.value).toBe('sk-private-test-key');
     expect(store.publicSettings()).toMatchObject({ llmApiKey: '', llmApiKeyConfigured: true });
     expect(store.publicSettings()).not.toHaveProperty('llmApiKeyEncrypted');

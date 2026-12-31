@@ -18,6 +18,26 @@ export function classifyActivity(processName, title, settings) {
   return { category: matched?.category ?? 'other', isFocus: false };
 }
 
+const MEETING_WINDOW_KEYWORDS = [
+  '会议中', '正在会议', '视频会议', '语音会议', '腾讯会议', '飞书会议', '钉钉会议',
+  '通话中', '正在通话', '语音通话', '视频通话',
+  'zoom meeting', 'teams meeting', 'webex meeting', 'voov meeting', 'tencent meeting',
+  'meeting now', 'video conference', 'audio call', 'video call',
+];
+
+export function hasPassiveActivity(sample) {
+  if (!sample) return false;
+  if (sample.audioPlaying === true) return true;
+  const title = String(sample.title || '').toLowerCase();
+  return MEETING_WINDOW_KEYWORDS.some((keyword) => title.includes(keyword));
+}
+
+export function shouldTreatAsIdle(systemIdleSeconds, sample, settings) {
+  const thresholdMinutes = Math.max(1, Number(settings.idleThresholdMinutes) || 1);
+  if (systemIdleSeconds < thresholdMinutes * 60) return false;
+  return !(settings.smartIdleDetection && hasPassiveActivity(sample));
+}
+
 export function hasReachedFocusThreshold(focusSince, now, thresholdMinutes) {
   if (!focusSince) return false;
   return now.getTime() - new Date(focusSince).getTime() >= thresholdMinutes * 60_000;

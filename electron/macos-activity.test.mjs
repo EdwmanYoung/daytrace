@@ -19,6 +19,16 @@ describe('macOS 活动采集协议', () => {
     });
   });
 
+  it('读取音频播放状态并兼容旧版采集器', () => {
+    const sample = decodeMacActivityOutput(JSON.stringify({
+      processId: 20, processName: 'com.google.Chrome', appName: 'Google Chrome', title: '课程视频', titleAvailable: true, audioPlaying: true,
+    }));
+    expect(sample.audioPlaying).toBe(true);
+    expect(() => decodeMacActivityOutput(JSON.stringify({
+      processId: 20, processName: 'com.google.Chrome', appName: 'Google Chrome', title: '课程视频', titleAvailable: true, audioPlaying: 'yes',
+    }))).toThrow();
+  });
+
   it('未获权限时仍返回应用级活动', () => {
     const sample = decodeMacActivityOutput(JSON.stringify({
       processId: 18, processName: 'com.apple.Safari', appName: 'Safari', title: 'Safari', titleAvailable: false,

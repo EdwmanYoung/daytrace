@@ -9,14 +9,16 @@ const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 export function decodeActivityOutput(line) {
   if (line === '-') return null;
   const fields = line.split('\t');
-  if (fields.length !== 3 || !/^\d+$/.test(fields[0])
-    || fields.slice(1).some((field) => !/^[A-Za-z0-9+/]*={0,2}$/.test(field) || field.length % 4 !== 0)) {
+  if (![3, 4].includes(fields.length) || !/^\d+$/.test(fields[0])
+    || (fields.length === 4 && !/^[01]$/.test(fields[3]))
+    || fields.slice(1, 3).some((field) => !/^[A-Za-z0-9+/]*={0,2}$/.test(field) || field.length % 4 !== 0)) {
     throw new Error('Invalid foreground collector response');
   }
   return {
     processId: Number(fields[0]),
     processName: decoder.decode(Buffer.from(fields[1], 'base64')) || 'Unknown',
     title: decoder.decode(Buffer.from(fields[2], 'base64')) || '无标题窗口',
+    ...(fields.length === 4 ? { audioPlaying: fields[3] === '1' } : {}),
   };
 }
 

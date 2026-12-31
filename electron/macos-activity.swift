@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import CoreAudio
 import Foundation
 
 struct ActivitySample: Codable {
@@ -8,6 +9,26 @@ struct ActivitySample: Codable {
     let appName: String
     let title: String
     let titleAvailable: Bool
+    let audioPlaying: Bool
+}
+
+func isAudioPlaying() -> Bool {
+    var deviceId = AudioDeviceID(0)
+    var address = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+    guard AudioObjectGetPropertyData(
+        AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &deviceId
+    ) == noErr else { return false }
+
+    var isRunning: UInt32 = 0
+    address.mSelector = kAudioDevicePropertyDeviceIsRunningSomewhere
+    size = UInt32(MemoryLayout<UInt32>.size)
+    guard AudioObjectGetPropertyData(deviceId, &address, 0, nil, &size, &isRunning) == noErr else { return false }
+    return isRunning != 0
 }
 
 func readWindowTitle(for processId: pid_t) -> String? {
@@ -33,7 +54,8 @@ func currentSample() -> ActivitySample? {
         processName: processName,
         appName: appName,
         title: title?.isEmpty == false ? title! : appName,
-        titleAvailable: title?.isEmpty == false
+        titleAvailable: title?.isEmpty == false,
+        audioPlaying: isAudioPlaying()
     )
 }
 

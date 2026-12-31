@@ -10,7 +10,8 @@ export function decodeMacActivityOutput(line) {
   if (!sample || typeof sample !== 'object'
     || !Number.isSafeInteger(sample.processId) || sample.processId < 0
     || typeof sample.processName !== 'string' || typeof sample.appName !== 'string'
-    || typeof sample.title !== 'string' || typeof sample.titleAvailable !== 'boolean') {
+    || typeof sample.title !== 'string' || typeof sample.titleAvailable !== 'boolean'
+    || (sample.audioPlaying !== undefined && typeof sample.audioPlaying !== 'boolean')) {
     throw new Error('Invalid macOS foreground collector response');
   }
   return {
@@ -19,6 +20,7 @@ export function decodeMacActivityOutput(line) {
     appName: sample.appName.trim() || sample.processName.trim() || '未知应用',
     title: sample.title.trim() || sample.appName.trim() || '无标题窗口',
     titleAvailable: sample.titleAvailable,
+    ...(typeof sample.audioPlaying === 'boolean' ? { audioPlaying: sample.audioPlaying } : {}),
   };
 }
 
