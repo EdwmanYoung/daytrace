@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { CalendarDays, ChevronRight, Clock3, FileText, RefreshCw, Settings2, ShieldCheck, Sparkles } from 'lucide-react';
 import type { AnalysisKind, AnalysisReport, AppSnapshot, Settings } from '../shared/types';
 
@@ -32,7 +32,7 @@ function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (val
   return <button className={`toggle ${checked ? 'is-on' : ''}`} role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}><span /></button>;
 }
 
-export default function AnalysisPage({ snapshot, onGenerate, updateSettings, onConfigure }: {
+function AnalysisPage({ snapshot, onGenerate, updateSettings, onConfigure }: {
   snapshot: AppSnapshot;
   onGenerate: (kind: AnalysisKind) => Promise<AnalysisReport>;
   updateSettings: (patch: Partial<Settings>) => void;
@@ -123,3 +123,6 @@ export default function AnalysisPage({ snapshot, onGenerate, updateSettings, onC
     </div>
   );
 }
+
+export default memo(AnalysisPage, (previous, next) => previous.snapshot.reports === next.snapshot.reports
+  && previous.snapshot.settings === next.snapshot.settings);

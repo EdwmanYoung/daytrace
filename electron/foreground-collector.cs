@@ -149,7 +149,7 @@ internal static class ForegroundCollector
         }
     }
 
-    private static string ReadSample()
+    private static string ReadSample(bool includeAudio)
     {
         IntPtr window = GetForegroundWindow();
         uint processId;
@@ -184,7 +184,8 @@ internal static class ForegroundCollector
             currentProcessId != processId)
             return "-";
 
-        return processId + "\t" + Encode(processName) + "\t" + Encode(Title.ToString()) + "\t" + (IsAudioPlaying() ? "1" : "0");
+        string sample = processId + "\t" + Encode(processName) + "\t" + Encode(Title.ToString());
+        return includeAudio ? sample + "\t" + (IsAudioPlaying() ? "1" : "0") : sample;
     }
 
     private static string Encode(string value)
@@ -194,7 +195,11 @@ internal static class ForegroundCollector
 
     private static void Main()
     {
-        while (Console.ReadLine() == "sample")
-            Console.WriteLine(ReadSample());
+        string command;
+        while ((command = Console.ReadLine()) != null)
+        {
+            if (command == "sample") Console.WriteLine(ReadSample(false));
+            else if (command == "sample-audio") Console.WriteLine(ReadSample(true));
+        }
     }
 }

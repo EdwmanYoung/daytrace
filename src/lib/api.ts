@@ -151,6 +151,11 @@ class BrowserApi implements DaytraceApi {
     return Promise.resolve();
   }
 
+  onActivitySnapshot() {
+    // 浏览器预览通过完整快照同步活动，无需额外的轻量通道。
+    return () => {};
+  }
+
   onSnapshot(callback: (snapshot: AppSnapshot) => void) {
     this.listeners.add(callback);
     if (!this.interval) {

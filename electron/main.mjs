@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { LocalStore } from './store.mjs';
 import { ApiKeyVault } from './api-key-vault.mjs';
 import { ActivityCollector } from './activity-collector.mjs';
-import { ACTIVITY_INTERVAL_MS, recordActivitySample } from './activity-segments.mjs';
+import { ACTIVITY_INTERVAL_MS, getActivitySavePlan, recordActivitySample } from './activity-segments.mjs';
 import { classifyActivity, FocusAutoStartGate, localDateKey, shouldTreatAsIdle, tickTimer } from '../shared/focus.js';
 import { shouldShowFloatingTimer, shouldShowForcedBreak } from '../shared/window-state.js';
 import { createInitialTimer } from '../shared/defaults.js';
@@ -41,6 +41,7 @@ let lastMarkdownSave = 0;
 let lastActivitySave = 0;
 let trackingGeneration = 0;
 let trayMenuState = '';
+let lastActivityMessage = '';
 
 const friendlyNames = {
   code: 'Visual Studio Code', cursor: 'Cursor', daytrace: '迹刻 Daytrace', '迹刻 daytrace': '迹刻 Daytrace', msedge: 'Microsoft Edge', chrome: 'Google Chrome',
@@ -104,6 +105,16 @@ function timerSnapshot() {
   return { timer: store.timer, settings: { floatAlwaysOnTop: store.settings.floatAlwaysOnTop } };
 }
 
+function activitySnapshot() {
+  return {
+    date: store.today.date,
+    totalActiveSeconds: store.today.totalActiveSeconds,
+    totalFocusSeconds: store.today.totalFocusSeconds,
+    segment: currentSegment ? presentActivity(currentSegment) : null,
+    currentActivity: presentActivity(currentActivity),
+  };
+}
+
 function webPreferences() {
   return {
     preload: path.join(__dirname, 'preload.cjs'),
@@ -140,7 +151,18 @@ function canUpdate(window) {
 }
 
 function sendMainSnapshot() {
-  if (canUpdate(mainWindow)) mainWindow.webContents.send('snapshot:update', snapshot());
+  if (!canUpdate(mainWindow)) return;
+  lastActivityMessage = '';
+  mainWindow.webContents.send('snapshot:update', snapshot());
+}
+
+function sendActivitySnapshot() {
+  if (!canUpdate(mainWindow)) return;
+  const data = activitySnapshot();
+  const serialized = JSON.stringify(data);
+  if (serialized === lastActivityMessage) return;
+  lastActivityMessage = serialized;
+  mainWindow.webContents.send('activity:update', data);
 }
 
 function broadcastTimer() {
@@ -213,7 +235,8 @@ async function recordActivity() {
   try {
     const now = new Date();
     const date = localDateKey(now);
-    if (date !== store.today.date) {
+    const dayChanged = date !== store.today.date;
+    if (dayChanged) {
       await store.rollover(date);
       await ensureDailyQuote();
       currentSegment = null;
@@ -224,14 +247,15 @@ async function recordActivity() {
     const idleThresholdMinutes = Math.max(1, Number(store.settings.idleThresholdMinutes) || 1);
     const idleCandidate = systemIdleSeconds >= idleThresholdMinutes * 60;
     if (idleCandidate && !store.settings.smartIdleDetection) foregroundCollector.stop();
-    const foregroundSample = idleCandidate && !store.settings.smartIdleDetection ? null : await foregroundCollector.sample();
+    const includeAudio = idleCandidate && store.settings.smartIdleDetection;
+    const foregroundSample = idleCandidate && !store.settings.smartIdleDetection ? null : await foregroundCollector.sample(includeAudio);
     if (generation !== trackingGeneration) return;
     const idle = shouldTreatAsIdle(systemIdleSeconds, foregroundSample, store.settings);
     const sample = idle ? { processName: 'Idle', title: '离开电脑' } : foregroundSample;
     if (!sample) {
       if (currentActivity) {
         resetActivity();
-        sendMainSnapshot();
+        sendActivitySnapshot();
       }
       return;
     }
@@ -263,15 +287,17 @@ async function recordActivity() {
       notify('已自动开启番茄钟', `检测到持续 ${store.settings.focusThresholdMinutes} 分钟的学习状态，开始 ${store.settings.focusMinutes} 分钟专注。`);
       await store.saveTimer();
       broadcast();
+    } else if (dayChanged) {
+      broadcast();
     } else {
-      sendMainSnapshot();
+      sendActivitySnapshot();
     }
 
-    if (now.getTime() - lastActivitySave >= 15_000) {
-      const saveMarkdown = now.getTime() - lastMarkdownSave >= 60_000;
-      await store.saveDay(saveMarkdown);
+    const savePlan = getActivitySavePlan(now.getTime(), lastActivitySave, lastMarkdownSave);
+    if (savePlan.save) {
+      await store.saveDay(savePlan.saveMarkdown);
       lastActivitySave = now.getTime();
-      if (saveMarkdown) lastMarkdownSave = now.getTime();
+      if (savePlan.saveMarkdown) lastMarkdownSave = now.getTime();
     }
   } catch (error) {
     console.error('Activity recording failed:', error);

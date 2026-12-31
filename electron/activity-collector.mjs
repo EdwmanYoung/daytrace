@@ -4,8 +4,8 @@ import { MacForegroundCollector } from './macos-activity.mjs';
 export class ActivityCollector {
   #collector = process.platform === 'darwin' ? new MacForegroundCollector() : new ForegroundCollector();
 
-  sample() {
-    return this.#collector.sample();
+  sample(includeAudio = false) {
+    return this.#collector.sample(includeAudio);
   }
 
   stop() {

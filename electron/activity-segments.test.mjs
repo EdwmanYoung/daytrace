@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compactActivitySegments, recordActivitySample } from './activity-segments.mjs';
+import { compactActivitySegments, getActivitySavePlan, recordActivitySample } from './activity-segments.mjs';
 import { createEmptyDay } from '../shared/defaults.js';
 
 const date = '2026-01-01';
@@ -46,5 +46,20 @@ describe('按程序合并前台活动', () => {
     ]);
     expect(original[0].title).toBe('标签页 A');
     expect(original[0].duration).toBe(5);
+  });
+});
+
+
+describe('低频持久化计划', () => {
+  it('活动 JSON 仅在三十秒边界写盘', () => {
+    expect(getActivitySavePlan(29_999, 0, 0)).toEqual({ save: false, saveMarkdown: false });
+    expect(getActivitySavePlan(30_000, 0, 0)).toEqual({ save: true, saveMarkdown: false });
+    expect(getActivitySavePlan(60_000, 30_000, 0)).toEqual({ save: true, saveMarkdown: false });
+  });
+
+  it('Markdown 日志仅在五分钟边界写盘', () => {
+    expect(getActivitySavePlan(299_999, 299_999, 0)).toEqual({ save: false, saveMarkdown: false });
+    expect(getActivitySavePlan(300_000, 300_000, 0)).toEqual({ save: false, saveMarkdown: true });
+    expect(getActivitySavePlan(300_000, 270_000, 0)).toEqual({ save: true, saveMarkdown: true });
   });
 });

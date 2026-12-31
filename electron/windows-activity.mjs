@@ -22,6 +22,10 @@ export function decodeActivityOutput(line) {
   };
 }
 
+export function activitySampleCommand(includeAudio = false) {
+  return includeAudio ? 'sample-audio\n' : 'sample\n';
+}
+
 export class ForegroundCollector {
   #child = null;
   #pending = null;
@@ -44,7 +48,7 @@ export class ForegroundCollector {
     });
   }
 
-  sample() {
+  sample(includeAudio = false) {
     if (process.platform !== 'win32') return Promise.resolve(null);
     if (this.#pending) return this.#pending.promise;
     if (!this.#child) this.#start();
@@ -58,7 +62,7 @@ export class ForegroundCollector {
       };
     });
     this.#pending = { promise, finish };
-    this.#child.stdin.write('sample\n');
+    this.#child.stdin.write(activitySampleCommand(includeAudio));
     return promise;
   }
 

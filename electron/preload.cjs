@@ -23,5 +23,6 @@ contextBridge.exposeInMainWorld('daytrace', {
   generateAnalysis: (kind) => ipcRenderer.invoke('analysis:generate', kind),
   windowControl: (action) => ipcRenderer.invoke('window:control', action),
   onSnapshot: (callback) => subscribe('snapshot:update', callback),
+  onActivitySnapshot: (callback) => subscribe('activity:update', callback),
   onTimerSnapshot: (callback) => subscribe('timer:update', callback),
 });

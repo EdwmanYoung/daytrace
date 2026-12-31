@@ -124,6 +124,14 @@ export interface ActivityPermissionState {
   granted: boolean;
 }
 
+export interface ActivitySnapshot {
+  date: string;
+  totalActiveSeconds: number;
+  totalFocusSeconds: number;
+  segment: ActivitySegment | null;
+  currentActivity: CurrentActivity | null;
+}
+
 export interface AppSnapshot {
   settings: Settings;
   today: DayLog;
@@ -161,6 +169,7 @@ export interface DaytraceApi {
   generateAnalysis(kind: AnalysisKind): Promise<AnalysisReport>;
   windowControl(action: 'minimize' | 'maximize' | 'close'): Promise<boolean | void>;
   onSnapshot(callback: (snapshot: AppSnapshot) => void): () => void;
+  onActivitySnapshot(callback: (snapshot: ActivitySnapshot) => void): () => void;
   onTimerSnapshot(callback: (snapshot: TimerSnapshot) => void): () => void;
 }
 

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight, ArrowUp, BookOpen, BriefcaseBusiness, CalendarDays, ChartNoAxesColumnIncreasing, Check,
   CircleEllipsis, Clock3, FileText, FolderOpen, Gauge, Leaf, ListFilter,
@@ -15,6 +15,7 @@ import { formatDuration } from '../shared/focus.js';
 import { createDayRhythm } from '../shared/day-rhythm.js';
 import { MAX_MOTTO_LENGTH, normalizeMottoText } from '../shared/daily-quote.js';
 import { createWeeklySummary } from '../shared/week.js';
+import { mergeActivitySnapshot } from '../shared/activity-updates.js';
 import type { WeeklySummary } from '../shared/week.js';
 import type { ActivityCategory, AnalysisKind, AnalysisReport, AppSnapshot, DayLog, Settings } from '../shared/types';
 
@@ -149,7 +150,28 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings, on
   const segments = useMemo(() => [...today.segments]
     .filter((item) => filter === 'all' || item.isFocus)
     .sort((a, b) => b.start.localeCompare(a.start)), [today.segments, filter]);
-  const visibleSegments = segments.slice(0, visibleCount);
+  const visibleSegments = useMemo(() => segments.slice(0, visibleCount), [segments, visibleCount]);
+  const timelineFeed = useMemo(() => (
+    <>
+      <div className="timeline-list">
+        {visibleSegments.map((item) => (
+          <article className="timeline-item" key={item.id}>
+            <div className="timeline-time"><strong>{time(item.start)}</strong><span>{time(item.end)}</span></div>
+            <div className={`timeline-marker ${categoryMeta[item.category].className}`}><CategoryIcon category={item.category} /></div>
+            <div className="timeline-copy"><strong>{item.appName}{item.isFocus && <span className="focus-label">专注</span>}</strong><p title={item.title}>{item.title}</p></div>
+            <div className="timeline-duration"><span>{categoryMeta[item.category].label}</span><strong>{formatDuration(item.duration)}</strong></div>
+          </article>
+        ))}
+        {!segments.length && <div className="empty-state"><Clock3 size={28} /><strong>还没有{filter === 'focus' ? '专注' : ''}活动</strong><p>活动出现后，会自动排列在这里。</p></div>}
+      </div>
+      {segments.length > 0 && (
+        <div className="timeline-feed-footer" ref={loadMoreRef}>
+          <span aria-live="polite">已显示 {visibleSegments.length} / 共 {segments.length} 段</span>
+          {visibleCount < segments.length && <button className="text-button" onClick={() => setVisibleCount((count) => Math.min(count + 8, segments.length))}><Plus size={14} /> 加载更多</button>}
+        </div>
+      )}
+    </>
+  ), [filter, segments, visibleCount, visibleSegments]);
   const focusElapsed = currentActivity?.focusSince ? Math.floor((Date.now() - new Date(currentActivity.focusSince).getTime()) / 1000) : 0;
   const focusProgress = Math.min(100, focusElapsed / (settings.focusThresholdMinutes * 60) * 100);
   const rhythm = useMemo(() => createDayRhythm(today), [today]);
@@ -233,23 +255,7 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings, on
               title="活动时间线"
               action={<div className="filter-tabs"><ListFilter size={14} /><button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>全部</button><button className={filter === 'focus' ? 'active' : ''} onClick={() => setFilter('focus')}>仅专注</button></div>}
             />
-            <div className="timeline-list">
-              {visibleSegments.map((item) => (
-                <article className="timeline-item" key={item.id}>
-                  <div className="timeline-time"><strong>{time(item.start)}</strong><span>{time(item.end)}</span></div>
-                  <div className={`timeline-marker ${categoryMeta[item.category].className}`}><CategoryIcon category={item.category} /></div>
-                  <div className="timeline-copy"><strong>{item.appName}{item.isFocus && <span className="focus-label">专注</span>}</strong><p title={item.title}>{item.title}</p></div>
-                  <div className="timeline-duration"><span>{categoryMeta[item.category].label}</span><strong>{formatDuration(item.duration)}</strong></div>
-                </article>
-              ))}
-              {!segments.length && <div className="empty-state"><Clock3 size={28} /><strong>还没有{filter === 'focus' ? '专注' : ''}活动</strong><p>活动出现后，会自动排列在这里。</p></div>}
-            </div>
-            {segments.length > 0 && (
-              <div className="timeline-feed-footer" ref={loadMoreRef}>
-                <span aria-live="polite">已显示 {visibleSegments.length} / 共 {segments.length} 段</span>
-                {visibleCount < segments.length && <button className="text-button" onClick={() => setVisibleCount((count) => Math.min(count + 8, segments.length))}><Plus size={14} /> 加载更多</button>}
-              </div>
-            )}
+            {timelineFeed}
           </section>
 
         </main>
@@ -259,7 +265,7 @@ function Dashboard({ snapshot, onAction, onOpenData, onToast, updateSettings, on
   );
 }
 
-function LogsPage({ snapshot, onOpenData, onToast }: { snapshot: AppSnapshot; onOpenData: () => void; onToast: (message: string) => void }) {
+const LogsPage = memo(function LogsPage({ snapshot, onOpenData, onToast }: { snapshot: AppSnapshot; onOpenData: () => void; onToast: (message: string) => void }) {
   const [selectedDate, setSelectedDate] = useState(snapshot.today.date);
   const [archivedLog, setArchivedLog] = useState<DayLog | null>(null);
   const todayDate = snapshot.today.date;
@@ -292,9 +298,11 @@ function LogsPage({ snapshot, onOpenData, onToast }: { snapshot: AppSnapshot; on
       </div>
     </div>
   );
-}
+}, (previous, next) => previous.snapshot.today === next.snapshot.today
+  && previous.snapshot.logs === next.snapshot.logs
+  && previous.snapshot.isDesktop === next.snapshot.isDesktop);
 
-function WeekPage({ snapshot }: { snapshot: AppSnapshot }) {
+const WeekPage = memo(function WeekPage({ snapshot }: { snapshot: AppSnapshot }) {
   const [archivedDays, setArchivedDays] = useState<DayLog[] | null>(null);
   const dates = snapshot.logs.slice(0, 7).filter(({ date }) => date !== snapshot.today.date).map(({ date }) => date).join(',');
   useEffect(() => {
@@ -352,7 +360,8 @@ function WeekPage({ snapshot }: { snapshot: AppSnapshot }) {
       </section>
     </div>
   );
-}
+}, (previous, next) => previous.snapshot.today === next.snapshot.today
+  && previous.snapshot.logs === next.snapshot.logs);
 
 function TagEditor({ title, description, tags, onChange, placeholder }: { title: string; description: string; tags: string[]; onChange: (tags: string[]) => void; placeholder: string }) {
   const [value, setValue] = useState('');
@@ -372,7 +381,7 @@ function TagEditor({ title, description, tags, onChange, placeholder }: { title:
   );
 }
 
-function RulesPage({ snapshot, updateSettings }: { snapshot: AppSnapshot; updateSettings: (patch: Partial<Settings>) => void }) {
+const RulesPage = memo(function RulesPage({ snapshot, updateSettings }: { snapshot: AppSnapshot; updateSettings: (patch: Partial<Settings>) => void }) {
   const { settings } = snapshot;
   return (
     <div className="page settings-page">
@@ -389,7 +398,7 @@ function RulesPage({ snapshot, updateSettings }: { snapshot: AppSnapshot; update
       </section>
     </div>
   );
-}
+}, (previous, next) => previous.snapshot.settings === next.snapshot.settings);
 
 function NumberSetting({ label, description, value, min, max, unit, onChange }: { label: string; description: string; value: number; min: number; max: number; unit: string; onChange: (value: number) => void }) {
   return <div className="setting-row"><div><h3>{label}</h3><p>{description}</p></div><label className="number-input"><input type="number" min={min} max={max} value={value} onChange={(event) => onChange(Math.max(min, Math.min(max, Number(event.target.value) || min)))} /><span>{unit}</span></label></div>;
@@ -474,7 +483,7 @@ function MottoSettings({ snapshot, updateSettings, onToast }: { snapshot: AppSna
   );
 }
 
-function SettingsPage({ snapshot, updateSettings, onOpenData, onToast }: { snapshot: AppSnapshot; updateSettings: (patch: Partial<Settings>) => Promise<void>; onOpenData: () => void; onToast: (message: string) => void }) {
+const SettingsPage = memo(function SettingsPage({ snapshot, updateSettings, onOpenData, onToast }: { snapshot: AppSnapshot; updateSettings: (patch: Partial<Settings>) => Promise<void>; onOpenData: () => void; onToast: (message: string) => void }) {
   const { settings } = snapshot;
   return (
     <div className="page settings-page">
@@ -506,7 +515,10 @@ function SettingsPage({ snapshot, updateSettings, onOpenData, onToast }: { snaps
       </section>
     </div>
   );
-}
+}, (previous, next) => previous.snapshot.settings === next.snapshot.settings
+  && previous.snapshot.dailyQuote === next.snapshot.dailyQuote
+  && previous.snapshot.dataPath === next.snapshot.dataPath
+  && previous.snapshot.isDesktop === next.snapshot.isDesktop);
 
 const navItems: Array<{ id: Page; label: string; icon: React.ReactNode }> = [
   { id: 'today', label: '今日概览', icon: <SquareActivity size={18} /> },
@@ -527,10 +539,13 @@ export default function App() {
   useEffect(() => {
     void api.getSnapshot().then(setSnapshot);
     const unsubscribe = api.onSnapshot(setSnapshot);
+    const unsubscribeActivity = window.daytrace?.onActivitySnapshot((update) => {
+      setSnapshot((current) => current && mergeActivitySnapshot(current, update));
+    });
     const unsubscribeTimer = window.daytrace?.onTimerSnapshot(({ timer }) => {
       setSnapshot((current) => current && { ...current, timer });
     });
-    return () => { unsubscribe(); unsubscribeTimer?.(); };
+    return () => { unsubscribe(); unsubscribeActivity?.(); unsubscribeTimer?.(); };
   }, []);
 
   useEffect(() => {

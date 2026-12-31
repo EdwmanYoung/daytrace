@@ -1,7 +1,16 @@
 import { randomUUID } from 'node:crypto';
 
 export const ACTIVITY_INTERVAL_MS = 5000;
+export const ACTIVITY_SAVE_INTERVAL_MS = 30_000;
+export const MARKDOWN_SAVE_INTERVAL_MS = 300_000;
 const maxSampleGap = ACTIVITY_INTERVAL_MS * 2;
+
+export function getActivitySavePlan(now, lastActivitySave, lastMarkdownSave) {
+  return {
+    save: now - lastActivitySave >= ACTIVITY_SAVE_INTERVAL_MS,
+    saveMarkdown: now - lastMarkdownSave >= MARKDOWN_SAVE_INTERVAL_MS,
+  };
+}
 
 function processKey(segment) {
   return segment.processName.toLowerCase().replace(/\.exe$/, '');
