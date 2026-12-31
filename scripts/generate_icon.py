@@ -51,7 +51,7 @@ def downsample(image: Image.Image, size: int) -> Image.Image:
 
 icon = draw_mark(1024, WHITE, BLUE)
 icon.save(ASSETS / "icon.png", optimize=True)
-icon.save(
+draw_mark(1024, BLUE, WHITE).save(
     ASSETS / "icon.ico",
     sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
 )
