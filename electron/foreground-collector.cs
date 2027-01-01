@@ -12,6 +12,9 @@ internal enum AudioSessionState { Inactive, Active, Expired }
 [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 internal interface IMMDeviceEnumerator
 {
+    // COM 接口按方法声明顺序调用。EnumAudioEndpoints 必须保留在第一个槽位，
+    // 否则下方的 GetDefaultAudioEndpoint 会误调用 EnumAudioEndpoints。
+    int EnumAudioEndpoints(EDataFlow dataFlow, uint stateMask, out IntPtr deviceCollection);
     int GetDefaultAudioEndpoint(EDataFlow dataFlow, ERole role, out IMMDevice device);
 }
 

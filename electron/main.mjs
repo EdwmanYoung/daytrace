@@ -252,7 +252,7 @@ async function recordActivity() {
     const includeAudio = idleCandidate && store.settings.smartIdleDetection;
     const foregroundSample = idleCandidate && !store.settings.smartIdleDetection ? null : await foregroundCollector.sample(includeAudio);
     if (generation !== trackingGeneration) return;
-    const idle = shouldTreatAsIdle(systemIdleSeconds, foregroundSample, store.settings);
+    const idle = shouldTreatAsIdle(systemIdleSeconds, foregroundSample, store.settings, currentActivity);
     const sample = idle ? { processName: 'Idle', title: '离开电脑' } : foregroundSample;
     if (!sample) {
       if (currentActivity) {

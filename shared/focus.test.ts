@@ -56,6 +56,23 @@ describe('空闲与被动活动识别', () => {
     expect(shouldTreatAsIdle(3600, { title: 'Microsoft Teams', audioPlaying: false }, settings)).toBe(true);
     expect(shouldTreatAsIdle(3600, { title: '静态阅读页面', audioPlaying: false }, settings)).toBe(true);
   });
+
+  it('等待同一 Agent 窗口时延续专注，而不是误判为空闲', () => {
+    const current = { processName: 'Kimi', title: 'Kimi' };
+    const previous = { processName: 'kimi.exe', title: ' kimi ', isFocus: true };
+    expect(shouldTreatAsIdle(3600, current, settings, previous)).toBe(false);
+    expect(shouldTreatAsIdle(3600, { processName: 'Codex', title: '重构任务' }, settings,
+      { processName: 'Codex', title: '重构任务', isFocus: true })).toBe(false);
+  });
+
+  it('只有已识别 Agent 的连续专注窗口可以阻止空闲', () => {
+    const current = { processName: 'Kimi', title: 'Kimi' };
+    expect(shouldTreatAsIdle(3600, current, settings, { ...current, title: '另一个对话', isFocus: true })).toBe(true);
+    expect(shouldTreatAsIdle(3600, current, settings, { ...current, isFocus: false })).toBe(true);
+    expect(shouldTreatAsIdle(3600, current, { ...settings, smartIdleDetection: false }, { ...current, isFocus: true })).toBe(true);
+    expect(shouldTreatAsIdle(3600, { processName: 'Code', title: 'main.ts' }, settings,
+      { processName: 'Code', title: 'main.ts', isFocus: true })).toBe(true);
+  });
 });
 
 describe('自动启动布防', () => {

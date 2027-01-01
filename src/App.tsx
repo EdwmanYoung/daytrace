@@ -501,7 +501,7 @@ const SettingsPage = memo(function SettingsPage({ snapshot, updateSettings, onOp
       <section className="settings-group">
         <div className="settings-group-heading"><Moon size={19} /><div><h2>活动与空闲</h2><p>区分真正离开与安静观看、开会</p></div></div>
         <NumberSetting label="空闲判定阈值" description="连续超过设定时间没有键鼠操作，才考虑进入空闲。" value={settings.idleThresholdMinutes} min={1} max={120} unit="分钟" onChange={(idleThresholdMinutes) => updateSettings({ idleThresholdMinutes })} />
-        <div className="setting-row"><div><h3>影音与会议防误判</h3><p>系统正在播放音频，或检测到常见会议窗口时，继续记录当前活动。只读取播放状态，不录制声音。</p></div><Toggle checked={settings.smartIdleDetection} onChange={(smartIdleDetection) => updateSettings({ smartIdleDetection })} label="影音与会议防误判" /></div>
+        <div className="setting-row"><div><h3>影音、会议与 Agent 防误判</h3><p>播放音频、参加会议，或 Kimi 等 Agent 保持同一专注窗口时，继续记录当前活动。只读取播放状态，不录制声音。</p></div><Toggle checked={settings.smartIdleDetection} onChange={(smartIdleDetection) => updateSettings({ smartIdleDetection })} label="影音、会议与 Agent 防误判" /></div>
       </section>
       <section className="settings-group">
         <div className="settings-group-heading"><Settings2 size={19} /><div><h2>系统与通知</h2><p>简单、安静，不打扰</p></div></div>

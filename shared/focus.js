@@ -35,10 +35,21 @@ export function hasPassiveActivity(sample) {
   return MEETING_WINDOW_KEYWORDS.some((keyword) => title.includes(keyword));
 }
 
-export function shouldTreatAsIdle(systemIdleSeconds, sample, settings) {
+function isContinuousAgentFocus(sample, previousActivity) {
+  if (!sample || !previousActivity?.isFocus) return false;
+  const process = String(sample.processName || '').toLowerCase().replace(/\.exe$/, '');
+  if (!AGENT_FOCUS_APPS.some((app) => process.includes(app))) return false;
+  const previousProcess = String(previousActivity.processName || '').toLowerCase().replace(/\.exe$/, '');
+  return process === previousProcess
+    && String(sample.title || '').trim().toLowerCase() === String(previousActivity.title || '').trim().toLowerCase();
+}
+
+export function shouldTreatAsIdle(systemIdleSeconds, sample, settings, previousActivity = null) {
   const thresholdMinutes = Math.max(1, Number(settings.idleThresholdMinutes) || 1);
   if (systemIdleSeconds < thresholdMinutes * 60) return false;
-  return !(settings.smartIdleDetection && hasPassiveActivity(sample));
+  const passiveActivity = settings.smartIdleDetection
+    && (hasPassiveActivity(sample) || isContinuousAgentFocus(sample, previousActivity));
+  return !passiveActivity;
 }
 
 export function hasReachedFocusThreshold(focusSince, now, thresholdMinutes) {

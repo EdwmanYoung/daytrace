@@ -1,7 +1,7 @@
 import type { ActivityCategory, Settings, TimerState } from './types';
 export declare function classifyActivity(processName: string, title: string, settings: Settings): { category: ActivityCategory; isFocus: boolean };
 export declare function hasPassiveActivity(sample: { title?: string; audioPlaying?: boolean } | null): boolean;
-export declare function shouldTreatAsIdle(systemIdleSeconds: number, sample: { title?: string; audioPlaying?: boolean } | null, settings: Settings): boolean;
+export declare function shouldTreatAsIdle(systemIdleSeconds: number, sample: { processName?: string; title?: string; audioPlaying?: boolean } | null, settings: Settings, previousActivity?: { processName?: string; title?: string; isFocus?: boolean } | null): boolean;
 export declare function hasReachedFocusThreshold(focusSince: string | null, now: Date, thresholdMinutes: number): boolean;
 export declare class FocusAutoStartGate {
   focusSince: string | null;
