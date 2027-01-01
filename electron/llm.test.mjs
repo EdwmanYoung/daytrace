@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer } from 'node:http';
 import { createAnalysisDataFromLogs, createVirtualAnalysisData } from '../shared/analysis.js';
 import { createEmptyDay } from '../shared/defaults.js';
-import { fetchLlmModels, hasCompleteLlmConfig, normalizeOpenAiBaseUrl, requestDailyQuote, requestLlmAnalysis, resolveLlmConfig } from './llm.mjs';
+import { fetchLlmModels, hasCompleteLlmConfig, normalizeOpenAiBaseUrl, parseLlmFocusClassification, requestDailyQuote, requestLlmAnalysis, requestLlmFocusClassification, resolveLlmConfig } from './llm.mjs';
 
 let server;
 let baseUrl;
@@ -19,7 +19,11 @@ beforeAll(async () => {
         response.end(JSON.stringify({ data: [{ id: 'virtual-beta' }, { id: 'virtual-alpha' }] }));
       } else if (request.url === '/v1/chat/completions') {
         const isQuote = body.includes('桌面效率软件标题栏');
-        response.end(JSON.stringify({ model: 'virtual-alpha', choices: [{ message: { content: isQuote ? '每日一句：“把此刻，过成值得记住的一页。”\n补充说明' : '## 活动分析\n测试报告内容' } }] }));
+        const isFocus = body.includes('电脑专注活动判定器');
+        const content = isQuote
+          ? '每日一句：“把此刻，过成值得记住的一页。”\n补充说明'
+          : isFocus ? '```json\n{"isFocus":true,"category":"learning"}\n```' : '## 活动分析\n测试报告内容';
+        response.end(JSON.stringify({ model: 'virtual-alpha', choices: [{ message: { content } }] }));
       } else {
         response.statusCode = 404;
         response.end(JSON.stringify({ error: { message: 'not found' } }));
@@ -71,15 +75,15 @@ describe('OpenAI 兼容接口', () => {
       () => 6,
     );
     expect(result.content).toContain('活动分析');
-    expect(result.role).toBe('白塔');
-    expect(result.pathway).toBe('阅读者');
+    expect(result.role).toBe('戴里克·伯格');
+    expect(result.title).toBe('太阳');
     const currentRequests = requests.slice(requestStart);
     expect(currentRequests.map((item) => item.url)).toEqual(['/v1/models', '/v1/chat/completions']);
     expect(currentRequests.every((item) => item.authorization === 'Bearer test-key')).toBe(true);
     const requestBody = JSON.parse(currentRequests[1].body);
     expect(requestBody.temperature).toBe(0.3);
-    expect(requestBody.messages[0].content).toContain('本次采用《诡秘之主》“白塔”途径的角色语言风格');
-    expect(requestBody.messages[0].content).toContain('不虚构引文、出处、因果或学术结论');
+    expect(requestBody.messages[0].content).toContain('戴里克·伯格');
+    expect(requestBody.messages[0].content).toContain('温和、自然、有分寸');
     expect(requestBody.messages[0].content).not.toContain('虚拟数据');
     expect(requestBody.messages[1].content).toContain('请生成昨日活动分析');
     expect(requestBody.messages[1].content).not.toContain('focus.ts —');
@@ -116,5 +120,38 @@ describe('OpenAI 兼容接口', () => {
     expect(userPrompt).not.toContain('机密需求文档.docx');
     expect(userPrompt).not.toContain('private-segment');
     expect(userPrompt).not.toContain('"segments"');
+  });
+});
+
+
+describe('LLM 语义专注判断', () => {
+  it('解析严格 JSON 与 Markdown 包裹的模型结果，并拒绝无效字段', () => {
+    expect(parseLlmFocusClassification('{"isFocus":false,"category":"entertainment"}'))
+      .toEqual({ isFocus: false, category: 'entertainment' });
+    expect(parseLlmFocusClassification('```json\n{"isFocus":true,"category":"learning"}\n```'))
+      .toEqual({ isFocus: true, category: 'learning' });
+    expect(() => parseLlmFocusClassification('不是 JSON')).toThrow();
+    expect(() => parseLlmFocusClassification('{"isFocus":"yes","category":"learning"}')).toThrow();
+    expect(() => parseLlmFocusClassification('{"isFocus":true,"category":"idle"}')).toThrow();
+  });
+
+  it('与每日一句、智能分析共用配置，只发送当前应用与窗口标题', async () => {
+    const settings = { llmBaseUrl: baseUrl, llmApiKey: 'test-key', llmModel: 'virtual-beta' };
+    const result = await requestLlmFocusClassification(settings, {
+      appName: 'Microsoft Edge', processName: 'msedge', title: 'Transformer 论文精讲 - bilibili',
+    });
+    expect(result).toEqual({ isFocus: true, category: 'learning', model: 'virtual-alpha' });
+    const request = requests.at(-1);
+    expect(request.url).toBe('/v1/chat/completions');
+    expect(request.authorization).toBe('Bearer test-key');
+    const body = JSON.parse(request.body);
+    expect(body.model).toBe('virtual-beta');
+    expect(body.temperature).toBe(0);
+    expect(body.messages[0].content).toContain('阅读文献');
+    expect(body.messages[0].content).toContain('知识型视频');
+    expect(body.messages[0].content).toContain('AI Agent');
+    expect(body.messages[1].content).toContain('Transformer 论文精讲');
+    expect(JSON.stringify(body)).not.toContain('segments');
+    expect(JSON.stringify(body)).not.toContain('活动日志');
   });
 });

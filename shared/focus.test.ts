@@ -13,7 +13,15 @@ describe('活动分类', () => {
     expect(classifyActivity('msedge.exe', '零基础 Python 教程 - 第 3 章', settings).isFocus).toBe(true);
   });
 
-  it('不会把普通娱乐应用识别为专注活动', () => {
+  it('内置识别 Kimi、Codex、Claude 等 Agent 协作工具', () => {
+    for (const processName of ['kimi.exe', 'codex.exe', 'claude.exe', 'cursor.exe']) {
+      expect(classifyActivity(processName, '与 Agent 讨论研究方案', settings)).toEqual({ category: 'learning', isFocus: true });
+    }
+  });
+
+  it('识别文献与知识视频标题，但普通娱乐应用仍保持娱乐分类', () => {
+    expect(classifyActivity('msedge.exe', 'Nature 文献阅读', settings).isFocus).toBe(true);
+    expect(classifyActivity('msedge.exe', '操作系统知识讲座', settings).isFocus).toBe(true);
     expect(classifyActivity('bilibili.exe', '首页', settings).category).toBe('entertainment');
   });
 });

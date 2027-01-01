@@ -1,24 +1,5 @@
-import type { AnalysisKind, AnalysisReport, DayLog } from './types';
-
-export interface AnalysisData {
-  kind: AnalysisKind;
-  dataMode: 'virtual' | 'local';
-  periodStart: string;
-  periodEnd: string;
-  title: string;
-  activeSeconds: number;
-  focusSeconds: number;
-  previousFocusSeconds: number | null;
-  pomodoros: number;
-  apps: Array<{ name: string; seconds: number; category: string }>;
-  highlights?: string[];
-  dailyFocus?: number[];
-  dailyActive?: number[];
-  daily?: Array<{ date: string; activeSeconds: number; focusSeconds: number; pomodoros: number }>;
-  bestDate?: string | null;
-  coverage?: { recordedDays: number; expectedDays: number };
-  previousCoverage?: { recordedDays: number; expectedDays: number };
-}
+import type { AnalysisData, AnalysisKind, AnalysisReport, DayLog } from './types';
+export type { AnalysisData } from './types';
 
 export interface AnalysisDateRanges {
   periodStart: string;

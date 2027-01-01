@@ -4,11 +4,14 @@ const APP_RULES = [
   { category: 'work', apps: ['winword', 'excel', 'powerpnt', 'outlook', 'wps', 'et', 'wpp', 'figma', 'photoshop'] },
 ];
 
+const AGENT_FOCUS_APPS = ['kimi', 'codex', 'claude', 'cursor', 'windsurf', 'trae'];
+
 export function classifyActivity(processName, title, settings) {
   const process = processName.toLowerCase().replace(/\.exe$/, '');
   const text = `${processName} ${title}`.toLowerCase();
   if (process === 'idle') return { category: 'idle', isFocus: false };
-  if (settings.learningApps.some((app) => process.includes(app.toLowerCase()))) {
+  if (AGENT_FOCUS_APPS.some((app) => process.includes(app))
+    || settings.learningApps.some((app) => process.includes(app.toLowerCase()))) {
     return { category: 'learning', isFocus: true };
   }
   if (settings.focusKeywords.some((keyword) => text.includes(keyword.toLowerCase()))) {

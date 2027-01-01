@@ -10,7 +10,8 @@ import { classifyActivity, FocusAutoStartGate, localDateKey, shouldTreatAsIdle, 
 import { shouldShowFloatingTimer, shouldShowForcedBreak } from '../shared/window-state.js';
 import { createInitialTimer } from '../shared/defaults.js';
 import { createAnalysisDataFromLogs, createLocalAnalysisReport, getAnalysisDateRanges, getDueReportKind, getReportScheduleKey } from '../shared/analysis.js';
-import { fetchLlmModels, hasCompleteLlmConfig, requestDailyQuote, requestLlmAnalysis } from './llm.mjs';
+import { fetchLlmModels, hasCompleteLlmConfig, requestDailyQuote, requestLlmAnalysis, requestLlmFocusClassification } from './llm.mjs';
+import { LlmFocusClassifier } from './focus-llm.mjs';
 import { createLocalDailyQuote, normalizeMottoText, resolveDailyQuote, shouldGenerateDailyQuote } from '../shared/daily-quote.js';
 import { presentActivity, presentDayLog } from './activity-presentation.mjs';
 import { defaultFloatBounds, floatContentSize, restoreFloatBounds, snapFloatBounds } from './float-window.mjs';
@@ -34,6 +35,7 @@ let floatDragging = false;
 let quitting = false;
 const focusGate = new FocusAutoStartGate();
 const foregroundCollector = new ActivityCollector();
+const llmFocusClassifier = new LlmFocusClassifier(requestLlmFocusClassification);
 let polling = false;
 let reportGenerating = false;
 let dailyQuotePromise = null;
@@ -262,7 +264,18 @@ async function recordActivity() {
     const foreground = sample.processId === process.pid ? { ...sample, processName: 'Daytrace', appName: '迹刻 Daytrace' } : sample;
     const displayName = foreground.appName || friendlyAppName(foreground.processName);
 
-    const classification = classifyActivity(`${foreground.processName} ${displayName}`, foreground.title, store.settings);
+    let classification = classifyActivity(`${foreground.processName} ${displayName}`, foreground.title, store.settings);
+    if (!classification.isFocus && classification.category !== 'idle' && store.settings.llmFocusDetectionEnabled) {
+      const llmSettings = sharedLlmSettings();
+      if (hasCompleteLlmConfig(llmSettings)) {
+        const decision = llmFocusClassifier.resolve({
+          appName: displayName,
+          processName: foreground.processName,
+          title: foreground.title,
+        }, llmSettings);
+        if (decision) classification = { category: decision.category, isFocus: decision.isFocus };
+      }
+    }
     const activity = {
       appName: foreground.processName === 'Idle' ? '空闲' : displayName,
       processName: foreground.processName,
@@ -397,7 +410,7 @@ async function generateAnalysis(kind, scheduled = false, scheduleKey = null) {
           content: result.content,
           source: 'llm',
           model: result.model,
-          note: `本次角色语言风格：${result.role}（${result.pathway}） · 由 OpenAI 兼容模型生成。`,
+          note: `本次角色语言风格：${result.role}（${result.title}） · 由 OpenAI 兼容模型生成。`,
         };
       } catch (error) {
         report.note = `模型调用失败，已回退到本地分析：${error instanceof Error ? error.message : String(error)}`;
@@ -443,7 +456,7 @@ function sanitizeSettings(patch) {
   for (const key of ['learningApps', 'focusKeywords']) {
     if (key in next && Array.isArray(next[key])) next[key] = [...new Set(next[key].map((item) => String(item).trim()).filter(Boolean))].slice(0, 100);
   }
-  for (const key of ['trackingEnabled', 'autoPomodoro', 'smartIdleDetection', 'launchOnStartup', 'showNotifications', 'showFloatingTimer', 'floatAlwaysOnTop', 'floatLocked', 'forceBreak', 'dailyAnalysisEnabled', 'weeklyAnalysisEnabled']) {
+  for (const key of ['trackingEnabled', 'autoPomodoro', 'smartIdleDetection', 'launchOnStartup', 'showNotifications', 'showFloatingTimer', 'floatAlwaysOnTop', 'floatLocked', 'forceBreak', 'dailyAnalysisEnabled', 'weeklyAnalysisEnabled', 'llmFocusDetectionEnabled']) {
     if (key in next) next[key] = Boolean(next[key]);
   }
   for (const [key, maxLength] of Object.entries({ llmBaseUrl: 1000, llmApiKey: 500, llmModel: 200 })) {
@@ -470,6 +483,7 @@ async function applySettings(patch) {
   await store.saveSettings();
   await store.saveTimer();
   const llmChanged = hasApiKeyUpdate || previous.llmBaseUrl !== store.settings.llmBaseUrl || previous.llmModel !== store.settings.llmModel;
+  if (llmChanged || previous.llmFocusDetectionEnabled !== store.settings.llmFocusDetectionEnabled) llmFocusClassifier.clear();
   const mottoChanged = previous.mottoText !== store.settings.mottoText;
   const quoteModeChanged = previous.dailyQuoteRefresh !== store.settings.dailyQuoteRefresh;
   if (llmChanged || mottoChanged || quoteModeChanged) await ensureDailyQuote(llmChanged || store.settings.dailyQuoteRefresh === 'window', 'manual');

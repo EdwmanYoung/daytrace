@@ -22,8 +22,9 @@ export const DEFAULT_SETTINGS = {
   llmModel: '',
   mottoText: '',
   dailyQuoteRefresh: 'daily',
-  learningApps: ['code', 'cursor', 'obsidian', 'notion', 'typora', 'zotero', 'anki', 'foxitreader', 'acrord32'],
-  focusKeywords: ['学习', '课程', '教程', '阅读', '论文', '文档', 'study', 'learning', 'tutorial', 'documentation', 'research'],
+  llmFocusDetectionEnabled: false,
+  learningApps: ['code', 'cursor', 'kimi', 'codex', 'claude', 'windsurf', 'trae', 'obsidian', 'notion', 'typora', 'zotero', 'anki', 'foxitreader', 'acrord32'],
+  focusKeywords: ['学习', '课程', '讲座', '教程', '阅读', '文献', '论文', '研报', '文档', '编程', 'agent', 'study', 'learning', 'tutorial', 'documentation', 'research', 'paper', 'lecture'],
 };
 
 export const createEmptyDay = (date) => ({

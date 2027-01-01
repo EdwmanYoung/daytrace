@@ -176,43 +176,36 @@ function focusComparison(data, periodName) {
 }
 
 function createRealLogReportContent(data, focusRate) {
-  const appLines = data.apps.length
-    ? data.apps.map((app) => `- **${app.name}** · ${app.category} · ${duration(app.seconds)}`).join('\n')
-    : '- 当前区间没有应用活动记录。';
   const comparison = focusComparison(data, data.kind === 'daily' ? '前一日' : '前一周');
   const topApp = data.apps[0];
   if (data.kind === 'daily') {
     const overview = data.activeSeconds || data.focusSeconds
-      ? `本地日志显示，昨日活跃 ${duration(data.activeSeconds)}，其中专注 ${duration(data.focusSeconds)}，专注率 ${focusRate}%。完成 ${data.pomodoros} 个番茄钟。${comparison}`
-      : `${data.periodEnd} 的本地日志中没有活动或专注记录，完成 ${data.pomodoros} 个番茄钟。${comparison}`;
-    const observations = topApp ? [
-      `1. 昨日记录中，**${topApp.name}** 的应用活动时长最高，共 ${duration(topApp.seconds)}。`,
+      ? `昨天，设备上记录了 ${duration(data.activeSeconds)}的活跃时间，其中 ${duration(data.focusSeconds)}进入专注，专注占比 ${focusRate}%。你还完成了 ${data.pomodoros} 个番茄钟。${comparison}`
+      : `${data.periodEnd} 没有活动或专注记录，完成了 ${data.pomodoros} 个番茄钟。没有记录并不代表这一天没有收获。${comparison}`;
+    const observation = topApp
+      ? `在已记录的应用中，**${topApp.name}** 占据了最多时间，共 ${duration(topApp.seconds)}。${data.focusSeconds ? '这些数字呈现的是时间如何分布，而不是对工作质量的评判。' : '虽然有活动记录，但没有识别到专注片段；可以从一段不被打断的 25 分钟开始。'}`
+      : '当前记录还不足以描绘应用投入与时间节奏，可以等下一次活动日志积累后再回来看看。';
+    return [
+      '## 这段时间', overview, '',
+      '## 值得保留', observation, '',
+      '## 可以试着',
       data.focusSeconds
-        ? `2. 专注时间占已记录活跃时间的 ${focusRate}%；该比例只描述日志中的时间构成，不代表工作质量。`
-        : '2. 昨日有活动记录，但没有专注记录；如需观察专注节奏，可从一个番茄钟开始。',
-      '3. 这份报告仅依据本地日志汇总；未记录的时段不会被推断为休息或低效。',
-    ] : [
-      '1. 当前没有可用于判断应用投入与活动节奏的记录，这不等于对效率的评价。',
-      '2. 后续报告会继续按本地日志汇总；记录覆盖不足时将明确标注数据缺口。',
-    ];
-    return ['## 昨日节奏', overview, '', '## 时间分布', appLines, '', '## 观察与建议', ...observations].join('\n');
+        ? '从昨天相对完整的专注时段里选一个，今天为它留出同样的低打扰空间；结束后记得短暂离开屏幕。'
+        : '今天只做一个小实验：选择一项明确任务，开启一个番茄钟，看看节奏是否更舒服。',
+    ].join('\n');
   }
   const rhythm = data.bestDate
-    ? `本周专注记录最多的一天是 ${data.bestDate}，当日专注 ${duration(Math.max(...data.dailyFocus))}。`
-    : '本周没有可用于比较每日节奏的专注记录。';
+    ? `${data.bestDate} 是本周专注记录最多的一天，共 ${duration(Math.max(...data.dailyFocus))}。可以把这一天的时间安排作为参考，而不必把其他日子都变成同一个样子。`
+    : '本周没有可用于比较每日节奏的专注记录。等记录逐渐积累后，趋势图会更容易呈现你的节奏。';
   return [
-    '## 本周概览',
-    `本区间有 ${data.coverage.recordedDays}/${data.coverage.expectedDays} 天包含活动记录。活跃 ${duration(data.activeSeconds)}，专注 ${duration(data.focusSeconds)}，专注率 ${focusRate}%，共完成 ${data.pomodoros} 个番茄钟。${comparison}`,
+    '## 这段时间',
+    `这一周有 ${data.coverage.recordedDays}/${data.coverage.expectedDays} 天留下活动记录，共计活跃 ${duration(data.activeSeconds)}、专注 ${duration(data.focusSeconds)}，专注占比 ${focusRate}%，完成 ${data.pomodoros} 个番茄钟。${comparison}`,
     '',
-    '## 应用与投入',
-    appLines,
+    '## 值得保留', rhythm,
+    topApp ? `**${topApp.name}** 是本周投入最多的应用，共 ${duration(topApp.seconds)}。它可以帮助你回看主要精力放在了哪里。` : '应用记录暂时为空，先保留这份空白，不需要用推测补齐。',
     '',
-    '## 节奏观察',
-    rhythm,
-    '每日统计只反映已采集的本地日志，不补全或推测记录缺口。',
-    '',
-    '## 下一周实验',
-    '选择两个适合你的时段作为固定专注时间，每段保持 25—50 分钟；结束后离开屏幕休息，并结合下一周的真实记录复盘。',
+    '## 可以试着',
+    '下一周挑选两个相对从容的时段，各安排一段 25—50 分钟的专注。结束后离开屏幕休息，再用下一次真实记录看看这种安排是否适合自己。',
   ].join('\n');
 }
 
@@ -259,6 +252,7 @@ export function createLocalAnalysisReport(data, options = {}) {
     periodEnd: data.periodEnd,
     title: data.title,
     content,
+    data,
     createdAt: new Date().toISOString(),
     source: 'local',
     model: 'local-insight',

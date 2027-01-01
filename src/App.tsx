@@ -385,15 +385,16 @@ const RulesPage = memo(function RulesPage({ snapshot, updateSettings }: { snapsh
   const { settings } = snapshot;
   return (
     <div className="page settings-page">
-      <header className="page-header"><div><span className="eyebrow">FOCUS RULES</span><h1>让专注，自然发生。</h1><p>规则只在设备本地匹配，命中后自动启动番茄钟。</p></div><span className="header-status"><span className={`status-dot ${settings.autoPomodoro ? '' : 'off'}`} />{settings.autoPomodoro ? '自动触发已开启' : '自动触发已关闭'}</span></header>
+      <header className="page-header"><div><span className="eyebrow">FOCUS RULES</span><h1>让专注，自然发生。</h1><p>本地规则快速识别，可选 LLM 语义判断，命中后自动启动番茄钟。</p></div><span className="header-status"><span className={`status-dot ${settings.autoPomodoro ? '' : 'off'}`} />{settings.autoPomodoro ? '自动触发已开启' : '自动触发已关闭'}</span></header>
       <section className="settings-group">
         <div className="settings-group-heading"><SlidersHorizontal size={19} /><div><h2>自动专注</h2><p>设置何时进入番茄钟</p></div></div>
         <div className="setting-row"><div><h3>检测到时自动启动</h3><p>连续学习达到阈值后启动；离开学习状态后重新布防。</p></div><Toggle checked={settings.autoPomodoro} onChange={(autoPomodoro) => updateSettings({ autoPomodoro })} label="自动启动番茄钟" /></div>
         <div className="setting-row slider-row"><div><h3>专注识别阈值</h3><p>避免短暂切换窗口就打断你的节奏。</p></div><div className="range-control"><input type="range" min="1" max="15" value={settings.focusThresholdMinutes} onChange={(event) => updateSettings({ focusThresholdMinutes: Number(event.target.value) })} /><strong>{settings.focusThresholdMinutes} 分钟</strong></div></div>
+        <div className="setting-row llm-focus-row"><div><h3><Sparkles size={15} /> LLM 语义专注判断</h3><p>识别文献阅读、知识视频和 Agent 协作。仅在本地规则无法判断且应用或标题变化时请求，结果本地缓存，不会每 5 秒调用。</p><small>{settings.llmModel ? `与每日一句、智能分析共用 ${settings.llmModel}；开启后会把当前应用名和窗口标题发送给该服务。` : '尚未选择默认模型，请先在偏好设置中完成 LLM 配置。'}</small></div><Toggle checked={settings.llmFocusDetectionEnabled} onChange={(llmFocusDetectionEnabled) => updateSettings({ llmFocusDetectionEnabled })} label="LLM 语义专注判断" /></div>
       </section>
       <section className="settings-group">
         <div className="settings-group-heading"><BookOpen size={19} /><div><h2>学习识别规则</h2><p>应用名或窗口标题命中任意一项即可</p></div></div>
-        <TagEditor title="学习应用" description="填写进程名的一部分，例如 Code、Obsidian，无需输入 .exe。" tags={settings.learningApps} onChange={(learningApps) => updateSettings({ learningApps })} placeholder="添加应用进程名" />
+        <TagEditor title="学习应用" description="已内置 Kimi、Codex、Claude 等 Agent 工具；也可填写其他进程名，例如 Code、Obsidian。" tags={settings.learningApps} onChange={(learningApps) => updateSettings({ learningApps })} placeholder="添加应用进程名" />
         <TagEditor title="专注关键词" description="匹配窗口标题，支持中英文，例如课程、论文、tutorial。" tags={settings.focusKeywords} onChange={(focusKeywords) => updateSettings({ focusKeywords })} placeholder="添加标题关键词" />
       </section>
     </div>

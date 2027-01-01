@@ -1,5 +1,7 @@
 import { memo, useEffect, useState } from 'react';
-import { CalendarDays, ChevronRight, Clock3, FileText, RefreshCw, Settings2, ShieldCheck, Sparkles } from 'lucide-react';
+import { Activity, BarChart3, CalendarDays, ChevronRight, Clock3, FileText, RefreshCw, Settings2, ShieldCheck, Sparkles, TimerReset, TrendingDown, TrendingUp } from 'lucide-react';
+import { createAnalysisChartModel } from '../shared/analysis-charts.js';
+import { formatDuration } from '../shared/focus.js';
 import type { AnalysisKind, AnalysisReport, AppSnapshot, Settings } from '../shared/types';
 
 function inlineMarkup(text: string) {
@@ -25,6 +27,62 @@ function ReportBody({ report }: { report: AnalysisReport }) {
         return <p key={index}>{inlineMarkup(value)}</p>;
       })}
     </div>
+  );
+}
+
+function formatMetricDuration(seconds: number) {
+  const totalMinutes = Math.round(seconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours ? `${hours}时${String(minutes).padStart(2, '0')}分` : `${minutes}分`;
+}
+
+function ReportVisuals({ report }: { report: AnalysisReport }) {
+  const model = createAnalysisChartModel(report.data);
+  if (!model) return null;
+  const change = model.focusChange;
+  return (
+    <section className="report-visuals" aria-label="活动数据图表">
+      <div className="report-metrics">
+        <article><span><Activity size={14} />活跃时间</span><strong>{formatMetricDuration(model.activeSeconds)}</strong><small>已记录的设备活动</small></article>
+        <article className="accent"><span><TimerReset size={14} />专注时间</span><strong>{formatMetricDuration(model.focusSeconds)}</strong><small>{change == null ? '暂无上期对比' : <><i className={change >= 0 ? 'positive' : 'negative'}>{change >= 0 ? <TrendingUp size={12} /> : <TrendingDown size={12} />}{change >= 0 ? '+' : ''}{change}%</i> 较上一周期</>}</small></article>
+        <article><span><BarChart3 size={14} />专注占比</span><strong>{model.focusRate}<em>%</em></strong><div className="metric-progress" aria-hidden="true"><i style={{ width: `${Math.min(100, model.focusRate)}%` }} /></div></article>
+        <article><span><Clock3 size={14} />完成番茄</span><strong>{model.pomodoros}<em>个</em></strong><small>完整结束的专注阶段</small></article>
+      </div>
+
+      <div className={`report-chart-grid ${model.days.length > 1 ? 'has-week' : ''}`}>
+        {model.days.length > 1 && (
+          <section className="report-chart-card report-week-card">
+            <div className="report-chart-heading"><div><span>DAILY RHYTHM</span><h3>七日活动节奏</h3></div><div className="report-chart-legend"><span><i className="active" />活跃</span><span><i />专注</span></div></div>
+            <div className="report-week-chart">
+              {model.days.map((day) => (
+                <div className="report-day" key={day.date} title={`${day.date} · 活跃 ${formatDuration(day.activeSeconds)} · 专注 ${formatDuration(day.focusSeconds)}`}>
+                  <div className="report-day-bars">
+                    <i className="report-day-active" style={{ height: `${day.activeSeconds / model.maxDailySeconds * 100}%` }} />
+                    <i className="report-day-focus" style={{ height: `${day.focusSeconds / model.maxDailySeconds * 100}%` }} />
+                  </div>
+                  <strong>{day.date.slice(5).replace('-', '/')}</strong>
+                  <span>{new Date(`${day.date}T12:00:00`).toLocaleDateString('zh-CN', { weekday: 'short' })}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section className="report-chart-card report-apps-card">
+          <div className="report-chart-heading"><div><span>APP DISTRIBUTION</span><h3>主要应用投入</h3></div><small>前 {model.apps.length} 项</small></div>
+          <div className="report-app-bars">
+            {model.apps.map((app) => (
+              <div className="report-app-row" key={app.name}>
+                <div><strong title={app.name}>{app.name}</strong><span>{app.category}</span><small>{formatDuration(app.seconds)}</small></div>
+                <div className="report-app-track"><i style={{ width: `${app.percentage}%` }} /></div>
+              </div>
+            ))}
+            {!model.apps.length && <div className="report-chart-empty">这个周期还没有可绘制的应用记录。</div>}
+          </div>
+        </section>
+      </div>
+    </section>
   );
 }
 
@@ -72,7 +130,6 @@ function AnalysisPage({ snapshot, onGenerate, updateSettings, onConfigure }: {
         </div>
       </header>
 
-
       <div className="analysis-schedule-grid">
         <section className="schedule-card">
           <div className="schedule-icon"><Clock3 size={18} /></div>
@@ -86,7 +143,7 @@ function AnalysisPage({ snapshot, onGenerate, updateSettings, onConfigure }: {
         </section>
         <button className="model-status-card" onClick={onConfigure}>
           <div className="schedule-icon"><Sparkles size={18} /></div>
-          <div><span>DEFAULT MODEL</span><strong>{snapshot.settings.llmModel || '本地规则分析'}</strong><p>{snapshot.settings.llmModel ? 'OpenAI 兼容接口已选择模型' : '未配置模型时也可在本地生成'}</p></div>
+          <div><span>DEFAULT MODEL</span><strong>{snapshot.settings.llmModel || '本地模板分析'}</strong><p>{snapshot.settings.llmModel ? 'OpenAI 兼容接口已选择模型' : '未配置模型时也可在本地生成'}</p></div>
           <Settings2 size={16} />
         </button>
       </div>
@@ -98,7 +155,7 @@ function AnalysisPage({ snapshot, onGenerate, updateSettings, onConfigure }: {
             <button key={report.id} className={selected?.id === report.id ? 'active' : ''} onClick={() => setSelectedId(report.id)}>
               <span>{report.kind === 'daily' ? '昨日分析' : '每周分析'}<i>{report.scheduled ? '定时' : '手动'}</i></span>
               <strong>{report.periodEnd}</strong>
-              <small>{report.source === 'llm' ? report.model : '本地规则'}<ChevronRight size={13} /></small>
+              <small>{report.source === 'llm' ? report.model : '本地模板'}<ChevronRight size={13} /></small>
             </button>
           ))}
           {!reports.length && <div className="report-list-empty"><FileText size={24} /><span>等待第一份分析</span></div>}
@@ -109,11 +166,12 @@ function AnalysisPage({ snapshot, onGenerate, updateSettings, onConfigure }: {
             <>
               <div className="report-detail-head">
                 <div><span className="eyebrow">{selected.kind === 'daily' ? 'DAILY ACTIVITY REPORT' : 'WEEKLY ACTIVITY REPORT'}</span><h2>{selected.title}</h2><p>{selected.periodStart} — {selected.periodEnd}</p></div>
-                {roleNote && <span className="analysis-lens-badge">{roleNote.split(' · ')[0]}</span>}
+                {roleNote && <span className="analysis-lens-badge">{roleNote.split(' · ')[0].replace('本次角色语言风格：', '')}</span>}
               </div>
-              <div className="report-meta"><span className={selected.source}>{selected.source === 'llm' ? 'LLM 生成' : '本地分析'}</span><span>{selected.model}</span><span>{new Date(selected.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</span></div>
+              <div className="report-meta"><span className={selected.source}>{selected.source === 'llm' ? 'LLM 生成' : '本地模板'}</span><span>{selected.model}</span><span>{new Date(selected.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</span></div>
+              <ReportVisuals report={selected} />
               <ReportBody report={selected} />
-              <footer className="report-note"><ShieldCheck size={14} />{roleNote || (selected.source === 'llm' ? '由所选 OpenAI 兼容模型生成。' : '由本地分析规则生成。')}</footer>
+              <footer className="report-note"><ShieldCheck size={14} />{roleNote || (selected.source === 'llm' ? '由所选 OpenAI 兼容模型生成。' : '未配置或未能调用模型，由本地模板根据活动统计生成。')}</footer>
             </>
           ) : (
             <div className="empty-state report-empty"><Sparkles size={32} /><strong>从一份清晰的分析开始</strong><p>点击上方按钮即可生成，不需要等待定时任务。</p></div>

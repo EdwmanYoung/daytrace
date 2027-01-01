@@ -33,6 +33,26 @@ export interface DayLog {
 
 export type AnalysisKind = 'daily' | 'weekly';
 
+export interface AnalysisData {
+  kind: AnalysisKind;
+  dataMode: 'virtual' | 'local';
+  periodStart: string;
+  periodEnd: string;
+  title: string;
+  activeSeconds: number;
+  focusSeconds: number;
+  previousFocusSeconds: number | null;
+  pomodoros: number;
+  apps: Array<{ name: string; seconds: number; category: string }>;
+  highlights?: string[];
+  dailyFocus?: number[];
+  dailyActive?: number[];
+  daily?: Array<{ date: string; activeSeconds: number; focusSeconds: number; pomodoros: number }>;
+  bestDate?: string | null;
+  coverage?: { recordedDays: number; expectedDays: number };
+  previousCoverage?: { recordedDays: number; expectedDays: number };
+}
+
 export interface AnalysisReport {
   id: string;
   kind: AnalysisKind;
@@ -40,6 +60,7 @@ export interface AnalysisReport {
   periodEnd: string;
   title: string;
   content: string;
+  data?: AnalysisData;
   createdAt: string;
   source: 'llm' | 'local';
   model: string;
@@ -88,6 +109,7 @@ export interface Settings {
   llmModel: string;
   mottoText: string;
   dailyQuoteRefresh: DailyQuoteRefreshMode;
+  llmFocusDetectionEnabled: boolean;
   learningApps: string[];
   focusKeywords: string[];
 }
